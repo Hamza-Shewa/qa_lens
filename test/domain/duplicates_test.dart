@@ -51,10 +51,16 @@ void main() {
     expect(result.where((c) => c.possibleDuplicate), isEmpty);
   });
 
-  test('other calls in between do not break a run', () {
+  test('an identical call with another call in between is not flagged', () {
     final result = markDuplicates([call(1, 0), call(2, 100, path: '/me'), call(3, 200)]);
-    expect(result[2].duplicateOf, 1);
-    expect(result[1].possibleDuplicate, isFalse);
+    expect(result.where((c) => c.possibleDuplicate), isEmpty);
+    expect(result.every((c) => c.duplicateRun == 1), isTrue);
+  });
+
+  test('a call in between ends one run and the next repeat starts another', () {
+    final result = markDuplicates([call(1, 0), call(2, 100), call(3, 200, path: '/me'), call(4, 300), call(5, 400)]);
+    expect(result.map((c) => c.duplicateOf), [null, 1, null, null, 4]);
+    expect(result.map((c) => c.duplicateRun), [2, 2, 1, 2, 2]);
   });
 
   test('the window can be changed', () {

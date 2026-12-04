@@ -52,6 +52,7 @@ class CapturedCall {
     this.error,
     this.duplicateOf,
     this.duplicateRun = 1,
+    this.masked = 0,
   });
 
   final int id;
@@ -81,6 +82,9 @@ class CapturedCall {
   /// call is not part of a run).
   final int duplicateRun;
 
+  /// How many header, query and body values redaction replaced with `***`.
+  final int masked;
+
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
 
@@ -100,6 +104,7 @@ class CapturedCall {
     error: error,
     duplicateOf: of,
     duplicateRun: run,
+    masked: masked,
   );
 
   /// True when the call had not finished when the screen was captured.
@@ -124,6 +129,7 @@ class CapturedCall {
     'error': error,
     'duplicateOf': duplicateOf,
     'duplicateRun': duplicateRun,
+    'masked': masked,
   };
 
   factory CapturedCall.fromJson(Map<String, Object?> json) {
@@ -144,6 +150,7 @@ class CapturedCall {
       error: json['error'] as String?,
       duplicateOf: json['duplicateOf'] as int?,
       duplicateRun: json['duplicateRun'] as int? ?? 1,
+      masked: json['masked'] as int? ?? 0,
     );
   }
 }

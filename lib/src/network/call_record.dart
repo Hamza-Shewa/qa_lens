@@ -78,21 +78,25 @@ class CallRecord {
     duration = _clock.elapsed;
   }
 
-  CapturedCall snapshot(Redactor redactor) => CapturedCall(
-    id: id,
-    method: method,
-    uri: redactor.redactUri(uri),
-    startedAt: startedAt,
-    duration: duration,
-    statusCode: statusCode,
-    requestHeaders: redactor.redactHeaders(requestHeaders),
-    requestBody: redactor.redactBody(_text(requestBody, requestContentType)),
-    requestBodyTruncated: requestBody.truncated,
-    responseHeaders: redactor.redactHeaders(responseHeaders),
-    responseBody: redactor.redactBody(_text(responseBody, responseContentType)),
-    responseBodyTruncated: responseBody.truncated,
-    error: error,
-  );
+  CapturedCall snapshot(Redactor redactor) {
+    final masked = MaskCounter();
+    return CapturedCall(
+      id: id,
+      method: method,
+      uri: redactor.redactUri(uri, masked),
+      startedAt: startedAt,
+      duration: duration,
+      statusCode: statusCode,
+      requestHeaders: redactor.redactHeaders(requestHeaders, masked),
+      requestBody: redactor.redactBody(_text(requestBody, requestContentType), masked),
+      requestBodyTruncated: requestBody.truncated,
+      responseHeaders: redactor.redactHeaders(responseHeaders, masked),
+      responseBody: redactor.redactBody(_text(responseBody, responseContentType), masked),
+      responseBodyTruncated: responseBody.truncated,
+      error: error,
+      masked: masked.count,
+    );
+  }
 
   static String? _text(BodyBuffer body, String? contentType) {
     if (body.isEmpty) return null;

@@ -1,29 +1,30 @@
 import 'capture.dart';
 
-/// Flags calls that look sent twice by mistake: the same method, URL and
-/// request body again within [window] of the previous identical call.
+/// Flags calls that look sent twice by mistake (design MASTER §8).
 ///
-/// Each run of identical calls is chained: a call counts as a repeat when it
-/// starts within [window] of the previous call of the run, not of the first.
+/// A call is a possible duplicate when it has the same method, full URL and
+/// request body as the call directly before it (back to back, by start time)
+/// and started within [window] of that call. A run is chained, so each repeat
+/// is measured from the one before it, not from the first. An identical call
+/// with another call in between starts a new run.
+///
 /// Every repeat gets `duplicateOf` (the first call's id) and every call in a
-/// run of two or more gets `duplicateRun` (the run's size). Other calls in
-/// between do not break a run, since screens often load several things at
-/// once. Returns the calls in their original order.
+/// run of two or more gets `duplicateRun` (the run's size). Returns the calls
+/// in their original order.
 List<CapturedCall> markDuplicates(List<CapturedCall> calls, {Duration window = const Duration(seconds: 1)}) {
   final order = [...calls]..sort((a, b) => a.startedAt.compareTo(b.startedAt));
   final runs = <List<CapturedCall>>[];
-  final lastRunByKey = <String, List<CapturedCall>>{};
+  String? previousKey;
 
   for (final call in order) {
     final key = '${call.method.toUpperCase()} ${call.uri} ${call.requestBody ?? ''}';
-    final run = lastRunByKey[key];
-    if (run != null && call.startedAt.difference(run.last.startedAt) <= window) {
+    final run = runs.isEmpty ? null : runs.last;
+    if (run != null && key == previousKey && call.startedAt.difference(run.last.startedAt) <= window) {
       run.add(call);
     } else {
-      final started = [call];
-      runs.add(started);
-      lastRunByKey[key] = started;
+      runs.add([call]);
     }
+    previousKey = key;
   }
 
   final marked = <int, CapturedCall>{};

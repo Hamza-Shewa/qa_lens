@@ -1,103 +1,168 @@
 import 'dart:convert';
 
+/// Counts the values a [Redactor] masked, for the "Redaction on: 2 values
+/// shown as ***" line.
+class MaskCounter {
+  int count = 0;
+}
+
 /// Masks secrets in headers, query parameters and bodies before a call is
-/// saved or shared. The default lists match netlens's `NetLensRedaction`, so
-/// both tools hide the same things.
+/// saved or shared.
+///
+/// Keys are matched by word, so `accessToken`, `x-refresh-token`,
+/// `card_number` and `nationalId` are all caught without listing every
+/// spelling. The word lists cover netlens's defaults plus the ones the
+/// qa_lens design adds (otp, pin, phone, card, cvv, iban, national id).
 class Redactor {
   const Redactor({
     this.headers = defaultHeaders,
-    this.bodyFields = defaultBodyFields,
-    this.queryParameters = defaultQueryParameters,
+    this.headerWords = defaultHeaderWords,
+    this.keyWords = defaultKeyWords,
+    this.keys = defaultKeys,
     this.mask = '***',
+    this.enabled = true,
   });
 
   /// Masks nothing.
-  static const none = Redactor(headers: {}, bodyFields: {}, queryParameters: {});
+  static const none = Redactor(enabled: false);
 
+  /// Header names masked as a whole.
   static const defaultHeaders = {
     'authorization',
     'proxy-authorization',
     'cookie',
     'set-cookie',
     'x-api-key',
-    'x-auth-token',
-    'x-access-token',
     'x-csrf-token',
     'x-xsrf-token',
   };
 
-  static const defaultBodyFields = {
+  /// A header whose name contains one of these words is masked
+  /// (`x-auth-token`, `x-client-secret`).
+  static const defaultHeaderWords = {'token', 'secret', 'apikey'};
+
+  /// A body or query key made of one of these words is masked
+  /// (`password`, `new_password`, `accessToken`, `card-number`).
+  static const defaultKeyWords = {
     'password',
-    'new_password',
-    'old_password',
     'passwd',
+    'pwd',
     'secret',
-    'client_secret',
     'token',
-    'access_token',
-    'refresh_token',
-    'id_token',
-    'accesstoken',
-    'refreshtoken',
-    'api_key',
     'apikey',
+    'otp',
+    'pin',
+    'phone',
+    'mobile',
+    'msisdn',
+    'card',
+    'pan',
+    'cvv',
+    'cvc',
+    'iban',
+    'signature',
+    'sig',
   };
 
-  static const defaultQueryParameters = {'token', 'access_token', 'api_key', 'apikey', 'key', 'signature', 'sig'};
+  /// Keys masked as a whole even though no word above matches.
+  static const defaultKeys = {'key', 'api_key', 'nationalid', 'national_id', 'nid', 'ssn'};
 
   final Set<String> headers;
-  final Set<String> bodyFields;
-  final Set<String> queryParameters;
+  final Set<String> headerWords;
+  final Set<String> keyWords;
+  final Set<String> keys;
   final String mask;
 
-  static bool _has(Set<String> names, String name) {
+  /// False turns all masking off (`QaLens(redact: false)`).
+  final bool enabled;
+
+  static final _words = RegExp(r'[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])');
+
+  /// `accessToken` → [access, token]; `X-API-KEY` → [x, api, key].
+  static List<String> words(String name) => [for (final m in _words.allMatches(name)) m[0]!.toLowerCase()];
+
+  bool isSensitiveHeader(String name) {
+    if (!enabled) return false;
     final lower = name.toLowerCase();
-    return names.any((n) => n.toLowerCase() == lower);
+    if (headers.contains(lower)) return true;
+    final joined = words(name).join();
+    return headerWords.any(joined.contains);
   }
 
-  Map<String, String> redactHeaders(Map<String, String> values) => {
-    for (final e in values.entries) e.key: _has(headers, e.key) ? mask : e.value,
+  bool isSensitiveKey(String name) {
+    if (!enabled) return false;
+    final lower = name.toLowerCase();
+    if (keys.contains(lower)) return true;
+    final parts = words(name);
+    if (parts.any(keyWords.contains)) return true;
+    final joined = parts.join();
+    return joined.contains('nationalid') || joined.contains('apikey') || joined.contains('accesstoken');
+  }
+
+  Map<String, String> redactHeaders(Map<String, String> values, [MaskCounter? counter]) => {
+    for (final e in values.entries) e.key: isSensitiveHeader(e.key) ? _count(counter) : e.value,
   };
 
-  Uri redactUri(Uri uri) {
-    if (!uri.hasQuery || queryParameters.isEmpty) return uri;
+  Uri redactUri(Uri uri, [MaskCounter? counter]) {
+    if (!enabled || !uri.hasQuery) return uri;
     final query = uri.query
         .split('&')
         .map((pair) {
           final eq = pair.indexOf('=');
-          final name = Uri.decodeQueryComponent(eq < 0 ? pair : pair.substring(0, eq));
-          return eq >= 0 && _has(queryParameters, name) ? '${pair.substring(0, eq)}=$mask' : pair;
+          if (eq < 0) return pair;
+          final name = Uri.decodeQueryComponent(pair.substring(0, eq));
+          if (!isSensitiveKey(name)) return pair;
+          return '${pair.substring(0, eq)}=${_count(counter)}';
         })
         .join('&');
     return uri.replace(query: query);
   }
 
-  /// Masks [bodyFields] in a JSON or form body. Bodies cut short by the size
+  /// Masks sensitive keys in a JSON or form body. Bodies cut short by the size
   /// limit are no longer valid JSON, so a text pass catches those too.
-  String? redactBody(String? body) {
-    if (body == null || body.isEmpty || bodyFields.isEmpty) return body;
+  String? redactBody(String? body, [MaskCounter? counter]) {
+    if (!enabled || body == null || body.isEmpty) return body;
     try {
       final decoded = jsonDecode(body);
-      if (decoded is Map || decoded is List) return jsonEncode(_redactJson(decoded));
+      if (decoded is Map || decoded is List) return jsonEncode(_redactJson(decoded, counter));
     } on FormatException {
       // Not complete JSON: fall through to the text pass.
     }
-    var text = body;
-    for (final field in bodyFields) {
-      final name = RegExp.escape(field);
-      text = text
-          .replaceAllMapped(
-            RegExp('("$name"\\s*:\\s*)("(?:[^"\\\\]|\\\\.)*"?|[^,}\\]\\s]+)', caseSensitive: false),
-            (m) => '${m[1]}"$mask"',
-          )
-          .replaceAllMapped(RegExp('(^|&)($name)=[^&]*', caseSensitive: false), (m) => '${m[1]}${m[2]}=$mask');
-    }
-    return text;
+    return redactText(body, counter);
   }
 
-  Object? _redactJson(Object? value) => switch (value) {
-    Map() => {for (final e in value.entries) '${e.key}': _has(bodyFields, '${e.key}') ? mask : _redactJson(e.value)},
-    List() => [for (final item in value) _redactJson(item)],
+  /// Masks `"key": value` and `key=value` pairs in any text, line by line
+  /// safe. Used for cut-off JSON, form bodies, and to find which lines of a
+  /// body hold a secret when redaction is off.
+  String redactText(String text, [MaskCounter? counter]) {
+    if (!enabled) return text;
+    return text
+        .replaceAllMapped(_jsonPair, (m) {
+          if (!isSensitiveKey(m[2]!)) return m[0]!;
+          return '${m[1]}"${_count(counter)}"';
+        })
+        .replaceAllMapped(_formPair, (m) {
+          if (!isSensitiveKey(m[2]!)) return m[0]!;
+          return '${m[1]}${m[2]}=${_count(counter)}';
+        });
+  }
+
+  static final _jsonPair = RegExp(r'("((?:[^"\\]|\\.)*)"\s*:\s*)("(?:[^"\\]|\\.)*"?|[^,}\]\s]+)');
+  static final _formPair = RegExp(r'(^|&)([^=&\s]+)=[^&\s]*');
+
+  Object? _redactJson(Object? value, MaskCounter? counter) => switch (value) {
+    Map() => {
+      for (final e in value.entries)
+        // A sensitive key is masked whole, even when it holds an object:
+        // `"card": {"number": ...}` must not leak the number.
+        '${e.key}': isSensitiveKey('${e.key}') && e.value != null ? _count(counter) : _redactJson(e.value, counter),
+    },
+    List() => [for (final item in value) _redactJson(item, counter)],
     _ => value,
   };
+
+  String _count(MaskCounter? counter) {
+    counter?.count++;
+    return mask;
+  }
 }

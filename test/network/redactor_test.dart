@@ -29,6 +29,66 @@ void main() {
     });
   });
 
+  test('keys are matched by word, in any spelling (design §9)', () {
+    for (final key in [
+      'accessToken',
+      'refresh_token',
+      'new-password',
+      'otp',
+      'pin',
+      'phoneNumber',
+      'card_number',
+      'cvv',
+      'iban',
+      'nationalId',
+      'national_id',
+      'client_secret',
+      'api_key',
+    ]) {
+      expect(redactor.isSensitiveKey(key), isTrue, reason: key);
+    }
+  });
+
+  test('words that only contain a sensitive word are kept', () {
+    for (final key in ['shipping', 'spinner', 'company', 'opinion', 'keyboard', 'id', 'name']) {
+      expect(redactor.isSensitiveKey(key), isFalse, reason: key);
+    }
+  });
+
+  test('token and secret headers are masked, other headers kept', () {
+    expect(
+      redactor.redactHeaders({'x-auth-token': 't', 'X-Client-Secret': 's', 'Set-Cookie': 'c', 'x-request-id': '7'}),
+      {'x-auth-token': '***', 'X-Client-Secret': '***', 'Set-Cookie': '***', 'x-request-id': '7'},
+    );
+  });
+
+  test('query parameters are masked by key', () {
+    final uri = redactor.redactUri(Uri.parse('https://x/verify?otp=123456&phone=0911&page=2'));
+    expect(uri.queryParameters, {'otp': '***', 'phone': '***', 'page': '2'});
+  });
+
+  test('a sensitive key holding an object is masked whole', () {
+    expect(redactor.redactBody('{"card":{"number":"4111","exp":"12/28"},"amount":5}'), '{"card":"***","amount":5}');
+  });
+
+  test('the counter counts every masked value', () {
+    final counter = MaskCounter();
+    redactor.redactHeaders({'Authorization': 'a', 'Accept': 'b'}, counter);
+    redactor.redactUri(Uri.parse('https://x/?pin=1&q=2'), counter);
+    redactor.redactBody('{"password":"p","otp":"1","user":"u"}', counter);
+    redactor.redactBody('user=sam&token=abc', counter);
+    expect(counter.count, 5);
+  });
+
+  test('a call snapshot records how many values were masked', () {
+    final log = CallLog();
+    final record = log.start('POST', Uri.parse('https://x/login?otp=1'))
+      ..requestHeaders = {'authorization': 'Bearer t'}
+      ..requestBody.add('{"password":"p"}'.codeUnits);
+    expect(record.snapshot(redactor).masked, 3);
+    expect(record.snapshot(Redactor.none).masked, 0);
+  });
+
   test('Redactor.none leaves everything as is', () {
     expect(Redactor.none.redactBody('{"password":"p"}'), '{"password":"p"}');
   });
