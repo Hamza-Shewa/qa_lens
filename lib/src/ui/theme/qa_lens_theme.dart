@@ -63,6 +63,15 @@ abstract final class QaLensTheme {
       materialTapTargetSize: MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
       extensions: [c],
+      // Not the predictive back transition on Android: the QaLens back
+      // observer alone handles a back swipe while a qa_lens page is open
+      // (see _BackObserver in qa_lens.dart), so a page never pops twice.
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...const PageTransitionsTheme().builders,
+          TargetPlatform.android: const FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: c.surface,
         foregroundColor: c.text,

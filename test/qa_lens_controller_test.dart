@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,23 @@ import 'package:qa_lens/src/services/route_resolver.dart';
 
 class _Route extends PageRouteBuilder<void> {
   _Route() : super(pageBuilder: (_, _, _) => const SizedBox());
+}
+
+/// Fails the first [failures] reads, like a storage folder that is not
+/// ready yet.
+class _FlakyRepository extends MemoryCaptureRepository {
+  _FlakyRepository(this.failures);
+
+  int failures;
+
+  @override
+  Future<List<Capture>> loadAll() {
+    if (failures > 0) {
+      failures--;
+      return Future.error(const FileSystemException('Permission denied'));
+    }
+    return super.loadAll();
+  }
 }
 
 void main() {
@@ -199,6 +218,40 @@ void main() {
 
       expect(c.captures, isEmpty);
       expect(await repository.loadAll(), isEmpty);
+    });
+  });
+
+  group('load', () {
+    test('a failed read is reported, not shown as an empty list, and a later load clears it', () async {
+      final flaky = _FlakyRepository(1);
+      await flaky.save(
+        Capture(
+          id: 'kept',
+          createdAt: t0,
+          route: const RouteInfo(path: '/ads'),
+          environment: const CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true),
+        ),
+      );
+      final c = QaLensController(repository: flaky, config: const QaLensConfig(), route: () => RouteSnapshot.empty);
+      var notified = 0;
+      c.addListener(() => notified++);
+
+      await c.load();
+      expect(c.loadError, isA<FileSystemException>());
+      expect(c.loaded, isTrue);
+      expect(c.captures, isEmpty);
+      expect(notified, 1);
+
+      await c.load();
+      expect(c.loadError, isNull);
+      expect(c.captures.single.id, 'kept');
+      expect(notified, 2);
+    });
+
+    test('a successful load has no error', () async {
+      final c = controller();
+      await c.load();
+      expect(c.loadError, isNull);
     });
   });
 

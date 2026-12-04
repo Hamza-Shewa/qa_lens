@@ -55,11 +55,13 @@ Once there are captures, a list button showing their count sits under the camera
 
 ### Clients created before `runApp`
 
-Dio creates its `HttpClient` lazily, so it is captured whenever you create it. A package:http `Client()` built in `main()` before `runApp` is not. For those apps, make this the first line of `main`:
+Dio creates its `HttpClient` lazily, so it is captured whenever you create it. A package:http `Client()` built in `main()` before `runApp` is not. For those apps, make this the first line of `main`, with the same `enabled` you give `QaLens`:
 
 ```dart
-QaLens.install();
+QaLens.install(enabled: flavor == 'qa');
 ```
+
+Like `QaLens`, it defaults to debug builds only, and with `enabled: false` it does nothing: a production build does not wrap its HTTP clients or keep their calls in memory.
 
 ## How it works
 
@@ -98,7 +100,7 @@ The HTML report shows how many values were masked in each request. Reports are s
 - **App size:** the bundled fonts add about 1.4 MB to the app, and the `enabled` flag cannot remove them.
 - **Icons:** qa_lens's icons come from the Material icon font, so the host app needs `uses-material-design: true`. Flutter's app template sets it by default.
 - **Build progress:** progress is counted per capture while screenshots are prepared. The final layout step shows a spinner without a count.
-- **Predictive back:** back from qa_lens's screens was checked on an Android 17 emulator. The back-swipe preview animation on those screens was not checked.
+- **Predictive back:** while a qa_lens sheet or page is open, a back swipe closes it and leaves your app alone. This was checked on an Android 17 emulator, on a second screen and on the root screen. qa_lens pages close without the swipe preview animation. An app that claims the back swipe itself, outside Flutter's page transitions, is not held back.
 - **Tester name:** there is no tester-name setting yet, so the report's Tester field stays empty.
 
 ## Example

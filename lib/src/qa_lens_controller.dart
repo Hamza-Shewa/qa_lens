@@ -132,11 +132,20 @@ class QaLensController extends ChangeNotifier {
   /// Connects the screens that [capture] and [openCaptures] open.
   void attach(QaLensUi? ui) => _ui = ui;
 
+  /// Why the last [load] failed, or null when it worked. While it is set,
+  /// an empty [captures] means "could not be read", not "none saved".
+  Object? get loadError => _loadError;
+  Object? _loadError;
+
+  /// Reads the saved captures. On failure [loadError] is set and the list
+  /// is left as it was; call it again to retry.
   Future<void> load() async {
     if (!enabled) return;
     try {
       _captures = await _repository.loadAll();
+      _loadError = null;
     } on Object catch (error, stack) {
+      _loadError = error;
       TidyLog.e('Could not read saved captures', tag: 'qa_lens', error: error, stackTrace: stack);
     }
     _loaded = true;

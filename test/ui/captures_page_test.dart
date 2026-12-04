@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
@@ -10,6 +12,12 @@ import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
 import 'package:qa_lens/src/ui/theme/qa_lens_theme.dart';
 
 final t0 = DateTime(2026, 12, 4, 14, 38, 12);
+
+/// Storage that cannot be read, like a folder the app may not open.
+class _UnreadableRepository extends MemoryCaptureRepository {
+  @override
+  Future<List<Capture>> loadAll() => Future.error(const FileSystemException('Permission denied'));
+}
 
 CapturedCall call(
   int id, {
@@ -92,6 +100,44 @@ void main() {
     });
     await tester.pumpAndSettle();
   }
+
+  group('when the saved captures could not be read', () {
+    Future<void> pumpFailed(WidgetTester tester, Locale locale) async {
+      controller = QaLensController(
+        repository: _UnreadableRepository(),
+        config: const QaLensConfig(),
+        route: () => RouteSnapshot.empty,
+      );
+      await controller.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: QaLensTheme.of(Brightness.light),
+          locale: locale,
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: const [QaStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+          home: CapturesPage(controller: controller),
+        ),
+      );
+    }
+
+    testWidgets('the list says so instead of "No captures yet"', (tester) async {
+      await pumpFailed(tester, const Locale('en'));
+
+      expect(find.text("Couldn't load your saved captures"), findsOneWidget);
+      expect(find.text('Close this list and open it again to try again.'), findsOneWidget);
+      expect(find.text('No captures yet'), findsNothing);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    });
+
+    testWidgets('in Arabic, right to left', (tester) async {
+      await pumpFailed(tester, const Locale('ar'));
+
+      final title = find.text('تعذّر تحميل اللقطات المحفوظة');
+      expect(title, findsOneWidget);
+      expect(find.text('أغلق القائمة وافتحها مجددًا لإعادة المحاولة.'), findsOneWidget);
+      expect(Directionality.of(tester.element(title)), TextDirection.rtl);
+    });
+  });
 
   testWidgets('empty: guidance and a way back, no report button or Clear all', (tester) async {
     await pumpPage(tester);

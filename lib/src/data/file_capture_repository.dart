@@ -21,11 +21,19 @@ class FileCaptureRepository implements CaptureRepository {
   static Future<Directory> _defaultDirectory() async =>
       Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}qa_lens');
 
-  Future<Directory> get _dir => _directory ??= () async {
+  /// The folder, opened once. A failure (no support folder yet, disk full)
+  /// is not kept: the next call tries again.
+  Future<Directory> get _dir => _directory ??= _open().catchError((Object error, StackTrace stack) {
+    // Runs after the future is stored, even when the lookup throws at once.
+    _directory = null;
+    Error.throwWithStackTrace(error, stack);
+  });
+
+  Future<Directory> _open() async {
     final dir = await _resolveDirectory();
     await dir.create(recursive: true);
     return dir;
-  }();
+  }
 
   File _json(Directory dir, String id) => File('${dir.path}${Platform.pathSeparator}$id.json');
   File _png(Directory dir, String id) => File('${dir.path}${Platform.pathSeparator}$id.png');

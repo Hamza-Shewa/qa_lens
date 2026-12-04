@@ -13,6 +13,8 @@ First release.
 - Each capture can have an optional note and a Blocker switch.
 - Captures are saved on the device and survive restarts.
 - Secrets are masked before saving (`redact`, default on).
+- `QaLens.install(enabled:)` for HTTP clients created before `runApp`; it does nothing when `enabled` is false.
+- Failures are shown, not just logged: a capture or save that fails says so, the capture sheet comes back with the note for a retry, and the list says when saved captures could not be read.
 - Repeated identical calls are flagged as possible duplicates (`duplicateWindow`).
 - Reports:
   - PDF summary and all-inclusive offline HTML; each can be turned on or off (`pdfReport`, `htmlReport`)

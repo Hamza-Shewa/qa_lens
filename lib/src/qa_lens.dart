@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:flutter/widgets.dart';
 import 'package:tidy_log/tidy_log.dart';
 
@@ -82,7 +83,13 @@ class QaLens extends StatefulWidget {
   /// Captures HTTP clients created before `runApp`, such as a package:http
   /// `Client()` built in `main()`. Call it as the first line of `main`; it is
   /// only needed for clients made that early.
-  static void install() => installNetworkCapture(_sharedLog);
+  ///
+  /// Pass the same [enabled] as to [QaLens] (it has the same default,
+  /// debug builds only). When false it does nothing, so a production build
+  /// neither wraps its HTTP clients nor keeps their calls in memory.
+  static void install({bool enabled = kDebugMode}) {
+    if (enabled) installNetworkCapture(_sharedLog);
+  }
 
   /// The controller of the nearest QaLens. Use it to start a capture or open
   /// the list from your own UI. Without an enabled QaLens above, every call
@@ -130,7 +137,8 @@ class _QaLensState extends State<QaLens> {
   void _start() {
     // Registered before the app's own WidgetsApp (this initState runs before
     // the child's), so a qa_lens sheet or page gets the back button first.
-    _backObserver = _BackObserver(_back);
+    // See _BackObserver for the back swipe.
+    _backObserver = _BackObserver(_back, () => _app.currentContext);
     WidgetsBinding.instance.addObserver(_backObserver!);
 
     final routes = RouteResolver(() => _app.currentContext as Element?);
@@ -174,7 +182,10 @@ class _QaLensState extends State<QaLens> {
   static bool _capturing = false;
 
   void _stop() {
-    if (_backObserver case final observer?) WidgetsBinding.instance.removeObserver(observer);
+    if (_backObserver case final observer?) {
+      observer.release();
+      WidgetsBinding.instance.removeObserver(observer);
+    }
     _backObserver = null;
     _capturing = false;
     uninstallNetworkCapture();
@@ -252,11 +263,84 @@ class _QaLensScope extends InheritedWidget {
   bool updateShouldNotify(_QaLensScope old) => !identical(old.controller, controller);
 }
 
+/// Hands the back button and the Android back swipe to qa_lens's own
+/// sheet or page while one is open.
+///
+/// A back button or key reaches [didPopRoute]; observers are asked in the
+/// order they registered, and this one registers before the app's. A
+/// predictive back swipe does not: every observer that claims it in
+/// [handleStartBackGesture] gets the commit, and the app's
+/// `PredictiveBackPageTransitionsBuilder` claims it for the app's current
+/// page whenever that page could pop. So while qa_lens is open, this
+/// observer claims the swipe, and for the length of the swipe it marks
+/// the app's poppable pages as not poppable, which makes their claim
+/// decline. On commit it closes qa_lens's top sheet or page, with the same
+/// checks as the back button (a typed note asks first).
 class _BackObserver with WidgetsBindingObserver {
-  _BackObserver(this._back);
+  _BackObserver(this._back, this._app);
 
   final QaLensBackDispatcher _back;
 
+  /// The app's subtree, to find its navigators.
+  final BuildContext? Function() _app;
+
+  final _hold = _HoldPop();
+  final _held = <ModalRoute<Object?>>[];
+
   @override
   Future<bool> didPopRoute() => _back.handle();
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    release();
+    if (!_back.open) return false;
+    _holdAppPages();
+    return true;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    release();
+    unawaited(_back.handle());
+  }
+
+  @override
+  void handleCancelBackGesture() => release();
+
+  /// Hands the app's pages back their own pop behaviour.
+  void release() {
+    for (final route in _held) {
+      route.unregisterPopEntry(_hold);
+    }
+    _held.clear();
+  }
+
+  void _holdAppPages() {
+    final app = _app();
+    if (app is! Element || !app.mounted) return;
+    void visit(Element element) {
+      if (element case StatefulElement(state: final NavigatorState navigator)) {
+        Route<Object?>? top;
+        // Reads the top route; popUntil pops nothing when the first route
+        // it is shown matches.
+        navigator.popUntil((route) {
+          top = route;
+          return true;
+        });
+        if (top case final ModalRoute<Object?> route when route.isCurrent && route.popGestureEnabled) {
+          route.registerPopEntry(_hold);
+          _held.add(route);
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    app.visitChildren(visit);
+  }
+}
+
+/// Makes a route refuse to pop while registered.
+class _HoldPop extends PopEntry<Object?> {
+  @override
+  final ValueListenable<bool> canPopNotifier = ValueNotifier(false);
 }

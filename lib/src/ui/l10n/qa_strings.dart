@@ -51,6 +51,18 @@ abstract class QaStrings {
   String get capturing;
   String get captureSaved;
 
+  /// The screen could not be captured (no capture sheet appears).
+  String get captureFailed;
+
+  /// The capture could not be written, for example on a full device.
+  String get saveFailed;
+
+  /// The saved captures could not be read, so the list may look empty.
+  String get loadFailed;
+
+  /// Under [loadFailed] in the list: opening the list reads them again.
+  String get loadFailedHint;
+
   // Capture sheet
   String get newCapture;
   String get close;
@@ -259,6 +271,14 @@ class QaStringsEn extends QaStrings {
   String get capturing => 'Capturing…';
   @override
   String get captureSaved => 'Capture saved';
+  @override
+  String get captureFailed => "Couldn't capture the screen. Try again.";
+  @override
+  String get saveFailed => "Couldn't save the capture. The device may be low on storage.";
+  @override
+  String get loadFailed => "Couldn't load your saved captures";
+  @override
+  String get loadFailedHint => 'Close this list and open it again to try again.';
 
   @override
   String get newCapture => 'New capture';
@@ -639,6 +659,14 @@ class QaStringsAr extends QaStrings {
   String get capturing => 'جارٍ الالتقاط…';
   @override
   String get captureSaved => 'حُفظت اللقطة';
+  @override
+  String get captureFailed => 'تعذّر التقاط الشاشة. أعد المحاولة.';
+  @override
+  String get saveFailed => 'تعذّر حفظ اللقطة. قد تكون مساحة التخزين ممتلئة.';
+  @override
+  String get loadFailed => 'تعذّر تحميل اللقطات المحفوظة';
+  @override
+  String get loadFailedHint => 'أغلق القائمة وافتحها مجددًا لإعادة المحاولة.';
 
   @override
   String get newCapture => 'لقطة جديدة';

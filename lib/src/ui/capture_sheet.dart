@@ -21,10 +21,11 @@ ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
   BuildContext context,
   CaptureDraft draft, {
   required VoidCallback onOpenCaptures,
+  CaptureReview? initial,
 }) {
   final theme = Theme.of(context);
   return ModalBottomSheetRoute<CaptureReview>(
-    builder: (_) => CaptureSheet(draft: draft, onOpenCaptures: onOpenCaptures),
+    builder: (_) => CaptureSheet(draft: draft, onOpenCaptures: onOpenCaptures, initial: initial),
     isScrollControlled: true,
     useSafeArea: true,
     // The sheet handles its own drag so that a typed note is never lost
@@ -45,10 +46,14 @@ ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
 }
 
 class CaptureSheet extends StatefulWidget {
-  const CaptureSheet({super.key, required this.draft, required this.onOpenCaptures});
+  const CaptureSheet({super.key, required this.draft, required this.onOpenCaptures, this.initial});
 
   final CaptureDraft draft;
   final VoidCallback onOpenCaptures;
+
+  /// What the tester had entered before, when the sheet is shown again
+  /// after a save failed.
+  final CaptureReview? initial;
 
   static const noteMaxLength = 500;
 
@@ -57,9 +62,9 @@ class CaptureSheet extends StatefulWidget {
 }
 
 class _CaptureSheetState extends State<CaptureSheet> {
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.initial?.note);
   final _scroll = ScrollController();
-  bool _blocker = false;
+  late bool _blocker = widget.initial?.blocker ?? false;
   bool _scrolled = false;
   double _dragOffset = 0;
 

@@ -16,9 +16,14 @@ import 'theme/qa_colors.dart';
 import 'theme/qa_lens_theme.dart';
 
 /// Lets the QaLens widget, which registers before the host app, hand the
-/// system back button to the overlay first.
+/// system back button and back swipe to the overlay first.
 class QaLensBackDispatcher {
   Future<bool> Function()? onBack;
+
+  /// True while a qa_lens sheet or page is open.
+  bool Function()? isOpen;
+
+  bool get open => isOpen?.call() ?? false;
 
   Future<bool> handle() async => await onBack?.call() ?? false;
 }
@@ -53,7 +58,7 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
   late final _observer = _PanelObserver(_onPanelDepth);
   int _depth = 0;
   bool _busy = false;
-  String? _toast;
+  _ToastMessage? _toast;
   Timer? _toastTimer;
 
   bool get _panelOpen => _depth > 0;
@@ -63,7 +68,9 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     super.initState();
     widget.controller.attach(this);
     widget.controller.addListener(_onCaptures);
-    widget.back.onBack = _onBack;
+    widget.back
+      ..onBack = _onBack
+      ..isOpen = _isOpen;
   }
 
   @override
@@ -77,7 +84,9 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
         ..attach(this)
         ..addListener(_onCaptures);
     }
-    widget.back.onBack = _onBack;
+    widget.back
+      ..onBack = _onBack
+      ..isOpen = _isOpen;
   }
 
   @override
@@ -85,7 +94,11 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     widget.controller
       ..attach(null)
       ..removeListener(_onCaptures);
-    if (widget.back.onBack == _onBack) widget.back.onBack = null;
+    if (widget.back.onBack == _onBack) {
+      widget.back
+        ..onBack = null
+        ..isOpen = null;
+    }
     _toastTimer?.cancel();
     _flash.dispose();
     super.dispose();
@@ -114,6 +127,8 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     }
   }
 
+  bool _isOpen() => _panelOpen;
+
   Future<bool> _onBack() async {
     if (!_panelOpen) return false;
     await _panel.currentState?.maybePop();
@@ -136,26 +151,40 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
       draft = await widget.controller.draft();
     } on Object catch (error, stack) {
       TidyLog.e('Could not capture the screen', tag: 'qa_lens', error: error, stackTrace: stack);
+      if (mounted) _showToast((s) => s.captureFailed, error: true);
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (!mounted) return;
-    final navigatorContext = _panel.currentContext;
-    if (navigatorContext == null || !navigatorContext.mounted) return;
-    final review = await _push(captureSheetRoute(navigatorContext, draft, onOpenCaptures: openCaptures));
-    if (review == null) return;
-    try {
-      await widget.controller.save(draft, note: review.note, blocker: review.blocker);
-      if (mounted) _showToast(QaStrings.of(context).captureSaved);
-    } on Object catch (error, stack) {
-      TidyLog.e('Could not save the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+    CaptureReview? review;
+    while (true) {
+      final context = _panel.currentContext;
+      if (!mounted || context == null || !context.mounted) return;
+      review = await _push(captureSheetRoute(context, draft, onOpenCaptures: openCaptures, initial: review));
+      if (review == null) return;
+      try {
+        await widget.controller.save(draft, note: review.note, blocker: review.blocker);
+        if (mounted) _showToast((s) => s.captureSaved);
+        return;
+      } on Object catch (error, stack) {
+        // The sheet has closed by now. Say so, and open it again with what
+        // the tester typed, so they can retry or discard it themselves.
+        TidyLog.e('Could not save the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+        if (!mounted) return;
+        _showToast((s) => s.saveFailed, error: true);
+      }
     }
   }
 
   @override
   Future<void> openCaptures() async {
     if (_observer.isOpen(CapturesPage.routeName)) return;
+    // The first read failed (storage not ready, say): try again. If it still
+    // fails, the list says the captures could not be loaded.
+    if (widget.controller.loadError != null) {
+      await widget.controller.load();
+      if (!mounted) return;
+    }
     await _push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: CapturesPage.routeName),
@@ -167,10 +196,13 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     );
   }
 
-  void _showToast(String message) {
+  /// [text] is read at build time, in qa_lens's own language: this State's
+  /// context is above the Localizations that the overlay builds.
+  void _showToast(String Function(QaStrings) text, {bool error = false}) {
     _toastTimer?.cancel();
-    setState(() => _toast = message);
-    _toastTimer = Timer(const Duration(seconds: 2), () {
+    setState(() => _toast = (text: text, error: error));
+    // Errors stay longer: they are longer, and they matter more.
+    _toastTimer = Timer(Duration(seconds: error ? 5 : 2), () {
       if (mounted) setState(() => _toast = null);
     });
   }
@@ -187,7 +219,7 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
           builder: (context) {
             final strings = QaStrings.of(context);
             final colors = QaColors.of(context);
-            final toast = _busy ? strings.capturing : _toast;
+            final toast = _busy ? strings.capturing : _toast?.text(strings);
             return Directionality(
               textDirection: strings.direction,
               child: Stack(
@@ -239,7 +271,7 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
                       start: 16,
                       end: 16,
                       child: Center(
-                        child: _Toast(message: toast, busy: _busy),
+                        child: _Toast(message: toast, busy: _busy, error: !_busy && (_toast?.error ?? false)),
                       ),
                     ),
                 ],
@@ -252,11 +284,16 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
   }
 }
 
+typedef _ToastMessage = ({String Function(QaStrings) text, bool error});
+
 class _Toast extends StatelessWidget {
-  const _Toast({required this.message, required this.busy});
+  const _Toast({required this.message, required this.busy, this.error = false});
 
   final String message;
   final bool busy;
+
+  /// Something failed: an error icon instead of the check mark.
+  final bool error;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +303,7 @@ class _Toast extends StatelessWidget {
         liveRegion: true,
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsetsDirectional.only(start: 14, end: 18),
+          padding: const EdgeInsetsDirectional.only(start: 14, end: 18, top: 8, bottom: 8),
           decoration: BoxDecoration(
             color: colors.inverse,
             borderRadius: BorderRadius.circular(20),
@@ -281,9 +318,12 @@ class _Toast extends StatelessWidget {
                   child: CircularProgressIndicator(strokeWidth: 2.5, color: colors.inverseAction),
                 )
               else
-                Icon(Icons.check_circle_outline, size: 20, color: colors.inverseAction),
+                Icon(error ? Icons.error_outline : Icons.check_circle_outline, size: 20, color: colors.inverseAction),
               const SizedBox(width: 8),
-              Text(message, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: colors.onInverse)),
+              // Error messages are long; they wrap rather than overflow.
+              Flexible(
+                child: Text(message, style: Theme.of(context).textTheme.labelLarge!.copyWith(color: colors.onInverse)),
+              ),
             ],
           ),
         ),

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/qa_lens.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
 import 'package:qa_lens/src/network/qa_http_overrides.dart';
+import 'package:qa_lens/src/platform/platform.dart' show uninstallNetworkCapture;
 import 'package:qa_lens/src/ui/floating_button.dart';
 
 const red = Color(0xFFFF0000);
@@ -85,6 +87,27 @@ void main() {
     await unmount(tester);
     expect(FlutterError.onError, same(onError));
     expect(HttpOverrides.current, isNot(isA<QaHttpOverrides>()));
+  });
+
+  group('QaLens.install', () {
+    tearDown(uninstallNetworkCapture);
+
+    test('enabled: wraps HTTP clients made before runApp', () {
+      QaLens.install(enabled: true);
+      expect(HttpOverrides.current, isA<QaHttpOverrides>());
+    });
+
+    test('enabled: false, as in a production build, installs nothing', () {
+      final before = HttpOverrides.current;
+      QaLens.install(enabled: false);
+      expect(HttpOverrides.current, same(before));
+      expect(HttpOverrides.current, isNot(isA<QaHttpOverrides>()));
+    });
+
+    test('defaults to debug builds, like QaLens', () {
+      QaLens.install();
+      expect(HttpOverrides.current is QaHttpOverrides, kDebugMode);
+    });
   });
 
   testWidgets('taps away from the button reach the app', (tester) async {
@@ -235,6 +258,96 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No captures yet'), findsNothing);
     expect(find.text('Home page'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  /// An Android predictive back swipe, sent the way the engine sends it.
+  Future<void> swipeBack(WidgetTester tester, {bool commit = true, void Function()? during}) async {
+    Future<void> send(MethodCall call) => tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemChannels.backGesture.name,
+      const StandardMethodCodec().encodeMethodCall(call),
+      (_) {},
+    );
+    await send(
+      const MethodCall('startBackGesture', {
+        'touchOffset': [5.0, 300.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      }),
+    );
+    await tester.pump();
+    await send(
+      const MethodCall('updateBackGestureProgress', {
+        'touchOffset': [120.0, 300.0],
+        'progress': 0.4,
+        'swipeEdge': 0,
+      }),
+    );
+    await tester.pump();
+    during?.call();
+    await send(MethodCall(commit ? 'commitBackGesture' : 'cancelBackGesture'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("a back swipe closes qa_lens's sheet and leaves the app's page alone", (tester) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.pushNamed('/ads');
+    await tester.pumpAndSettle();
+    await capture(tester);
+
+    await swipeBack(tester);
+    expect(find.text('New capture'), findsNothing);
+    expect(find.text('Ads page'), findsOneWidget);
+    expect(appNavigator.currentState!.canPop(), isTrue, reason: "the app's page was not popped");
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Home page'), findsOneWidget, reason: 'with qa_lens closed, the back button is the app’s again');
+    await unmount(tester);
+  });
+
+  testWidgets("a back swipe closes qa_lens's captures list and leaves the app's page alone", (tester) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.pushNamed('/ads');
+    await tester.pumpAndSettle();
+    await tester.longPress(camera);
+    await tester.pumpAndSettle();
+    expect(find.text('No captures yet'), findsOneWidget);
+
+    await swipeBack(
+      tester,
+      during: () => expect(
+        Navigator.of(tester.element(find.text('No captures yet'))).userGestureInProgress,
+        isFalse,
+        reason: 'only QaLens handles the swipe; the page transition does not pop the list a second time',
+      ),
+    );
+    expect(find.text('No captures yet'), findsNothing);
+    expect(find.text('Ads page'), findsOneWidget);
+    expect(appNavigator.currentState!.canPop(), isTrue, reason: "the app's page was not popped");
+
+    await swipeBack(tester);
+    expect(find.text('Home page'), findsOneWidget, reason: 'with qa_lens closed, the swipe is the app’s again');
+    await unmount(tester);
+  });
+
+  testWidgets('a back swipe on a sheet with a typed note asks first, and a cancelled swipe changes nothing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.pushNamed('/ads');
+    await tester.pumpAndSettle();
+    await capture(tester);
+    await tester.enterText(find.byType(TextField), 'half a note');
+
+    await swipeBack(tester, commit: false);
+    expect(find.text('New capture'), findsOneWidget);
+    expect(find.text('Discard this capture?'), findsNothing);
+    expect(find.text('Ads page'), findsOneWidget);
+
+    await swipeBack(tester);
+    expect(find.text('Discard this capture?'), findsOneWidget, reason: 'the note is not dropped silently');
+    expect(find.text('Ads page'), findsOneWidget);
     await unmount(tester);
   });
 

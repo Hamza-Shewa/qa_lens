@@ -75,6 +75,35 @@ void main() {
     expect((await repo.loadAll()).map((c) => c.id), ['good']);
   });
 
+  test('a folder that could not be opened is tried again on the next call, not remembered', () async {
+    var attempts = 0;
+    final flaky = FileCaptureRepository(
+      directory: () async {
+        if (attempts++ == 0) throw const FileSystemException('No space left on device');
+        return dir;
+      },
+    );
+
+    await expectLater(flaky.loadAll(), throwsA(isA<FileSystemException>()));
+    await flaky.save(capture('a', DateTime.utc(2026)));
+
+    expect((await flaky.loadAll()).single.id, 'a');
+    expect(attempts, 2, reason: 'once it opened, the folder is kept');
+  });
+
+  test('a folder lookup that throws at once is also tried again', () async {
+    var attempts = 0;
+    final flaky = FileCaptureRepository(
+      directory: () {
+        if (attempts++ == 0) throw const FileSystemException('No support folder');
+        return Future.value(dir);
+      },
+    );
+
+    await expectLater(flaky.loadAll(), throwsA(isA<FileSystemException>()));
+    expect(await flaky.loadAll(), isEmpty);
+  });
+
   test('no temp files are left behind after a save', () async {
     await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
     expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);

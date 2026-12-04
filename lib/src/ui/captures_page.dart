@@ -124,7 +124,9 @@ class _CapturesPageState extends State<CapturesPage> {
                 ),
               Expanded(
                 child: captures.isEmpty
-                    ? (_controller.loaded ? const _Empty() : const Center(child: CircularProgressIndicator()))
+                    ? (_controller.loaded
+                          ? _Empty(failed: _controller.loadError != null)
+                          : const Center(child: CircularProgressIndicator()))
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         children: [
@@ -363,7 +365,10 @@ class _Thumbnail extends StatelessWidget {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty();
+  const _Empty({this.failed = false});
+
+  /// The saved captures could not be read, so the list is empty only for now.
+  final bool failed;
 
   @override
   Widget build(BuildContext context) {
@@ -381,14 +386,18 @@ class _Empty extends StatelessWidget {
                 width: 96,
                 height: 96,
                 decoration: BoxDecoration(color: colors.accentTint, shape: BoxShape.circle),
-                child: Icon(Icons.photo_camera_outlined, size: 40, color: colors.accent),
+                child: Icon(failed ? Icons.error_outline : Icons.photo_camera_outlined, size: 40, color: colors.accent),
               ),
             ),
             const SizedBox(height: 24),
-            Text(strings.noCaptures, style: text.headlineSmall, textAlign: TextAlign.center),
+            Text(
+              failed ? strings.loadFailed : strings.noCaptures,
+              style: text.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
             Text(
-              strings.noCapturesHint,
+              failed ? strings.loadFailedHint : strings.noCapturesHint,
               style: text.bodyMedium!.copyWith(color: colors.muted),
               textAlign: TextAlign.center,
             ),
