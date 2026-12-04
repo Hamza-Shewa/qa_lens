@@ -1,0 +1,552 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show SynchronousFuture;
+
+/// Every word qa_lens shows, in English and Arabic (design MASTER §5).
+///
+/// The language follows the device locale: Arabic for `ar`, English for
+/// everything else. Arabic counts use "label: n" where a dual or plural form
+/// would otherwise be needed, as the design does ("تكرارات محتملة: 2").
+abstract class QaStrings {
+  const QaStrings();
+
+  static const LocalizationsDelegate<QaStrings> delegate = _Delegate();
+
+  static QaStrings of(BuildContext context) => Localizations.of<QaStrings>(context, QaStrings) ?? const QaStringsEn();
+
+  static QaStrings forLocale(Locale locale) => locale.languageCode == 'ar' ? const QaStringsAr() : const QaStringsEn();
+
+  TextDirection get direction;
+
+  // Floating button
+  String captureThisScreen(int captures);
+  String get moveToOtherSide;
+  String get openCaptures;
+  String get capturing;
+  String get captureSaved;
+
+  // Capture sheet
+  String get newCapture;
+  String get close;
+  String get route;
+  String httpCalls(int n);
+  String failed(int n);
+  String layoutOverflows(int n);
+  String overflows(int n);
+  String uncaughtErrors(int n);
+  String get noteLabel;
+  String get noteHint;
+  String get noteHelper;
+  String get blocker;
+  String get blockerHint;
+  String get discard;
+  String get saveCapture;
+  String get discardTitle;
+  String get discardBody;
+  String get keepEditing;
+
+  // Captures list
+  String get captures;
+  String get clearAll;
+  String clearAllTitle(int n);
+  String get cannotBeUndone;
+  String get cancel;
+  String captureCount(int n);
+  String blockerCount(int n);
+  String failedCalls(int n);
+  String get noCaptures;
+  String get noCapturesHint;
+  String get backToApp;
+  String get noNote;
+  String callsMeta(String time, int calls);
+  String possibleDuplicates(int n);
+  String possibleDuplicateRun(int n);
+  String get captureDeleted;
+  String get undo;
+  String get delete;
+  String get secretsVisible;
+  String get secretsVisibleDescription;
+
+  // Capture detail
+  String get capture;
+  String get deleteCapture;
+  String get httpCallsTitle;
+  String get layoutIssues;
+  String get errors;
+  String get showFullRequest;
+  String get hideRequest;
+  String get url;
+  String get status;
+  String get started;
+  String get duration;
+  String get pending;
+  String get networkError;
+  String requestHeaders(int n);
+  String queryParameters(int n);
+  String get requestBody;
+  String responseHeaders(int n);
+  String get responseBody;
+  String noneFor(String part);
+  String get noQueryParameters;
+  String copy(String part);
+  String get copied;
+  String showAllLines(int n);
+  String redactionOn(int masked);
+  String get redactionOff;
+  String get copyStack;
+  String get layoutChecksDebugOnly;
+  String get networkCaptureUnavailable;
+  String imageRequests(int n);
+  String statusWord(int code);
+
+  // Report
+  String get generateReport;
+  String get reportFormat;
+  String reportSubtitle(int captures);
+  String get pdfSubtitle;
+  String get htmlSubtitle;
+  String generateFormat(String format);
+  String generateFormatReport(String format);
+  String generating(String format, int done, int total);
+  String get reportFailed;
+  String reportFailedFor(String format);
+  String get reportFailedHint;
+  String get tryAgain;
+}
+
+class QaStringsEn extends QaStrings {
+  const QaStringsEn();
+
+  static String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+  @override
+  TextDirection get direction => TextDirection.ltr;
+
+  @override
+  String captureThisScreen(int captures) => 'Capture this screen. ${captureCount(captures)}.';
+  @override
+  String get moveToOtherSide => 'Move to other side';
+  @override
+  String get openCaptures => 'Open captures';
+  @override
+  String get capturing => 'Capturing…';
+  @override
+  String get captureSaved => 'Capture saved';
+
+  @override
+  String get newCapture => 'New capture';
+  @override
+  String get close => 'Close';
+  @override
+  String get route => 'Route';
+  @override
+  String httpCalls(int n) => _n(n, 'HTTP call', 'HTTP calls');
+  @override
+  String failed(int n) => '$n failed';
+  @override
+  String layoutOverflows(int n) => _n(n, 'layout overflow', 'layout overflows');
+  @override
+  String overflows(int n) => _n(n, 'overflow', 'overflows');
+  @override
+  String uncaughtErrors(int n) => _n(n, 'uncaught error', 'uncaught errors');
+  @override
+  String get noteLabel => 'Note (optional)';
+  @override
+  String get noteHint => 'What happened? Steps to reproduce…';
+  @override
+  String get noteHelper => 'Shown in the report next to the screenshot.';
+  @override
+  String get blocker => 'Blocker';
+  @override
+  String get blockerHint => 'Must be fixed before release';
+  @override
+  String get discard => 'Discard';
+  @override
+  String get saveCapture => 'Save capture';
+  @override
+  String get discardTitle => 'Discard this capture?';
+  @override
+  String get discardBody => 'The note you typed will be lost.';
+  @override
+  String get keepEditing => 'Keep editing';
+
+  @override
+  String get captures => 'Captures';
+  @override
+  String get clearAll => 'Clear all';
+  @override
+  String clearAllTitle(int n) => n == 1 ? 'Delete 1 capture?' : 'Delete all $n captures?';
+  @override
+  String get cannotBeUndone => "This can't be undone.";
+  @override
+  String get cancel => 'Cancel';
+  @override
+  String captureCount(int n) => _n(n, 'capture', 'captures');
+  @override
+  String blockerCount(int n) => _n(n, 'blocker', 'blockers');
+  @override
+  String failedCalls(int n) => _n(n, 'failed call', 'failed calls');
+  @override
+  String get noCaptures => 'No captures yet';
+  @override
+  String get noCapturesHint => 'Tap the floating button on any screen to capture its route, calls and errors.';
+  @override
+  String get backToApp => 'Back to the app';
+  @override
+  String get noNote => 'No note';
+  @override
+  String callsMeta(String time, int calls) => '$time · ${_n(calls, 'call', 'calls')}';
+  @override
+  String possibleDuplicates(int n) => _n(n, 'possible duplicate', 'possible duplicates');
+  @override
+  String possibleDuplicateRun(int n) => 'Possible duplicate ×$n';
+  @override
+  String get captureDeleted => 'Capture deleted';
+  @override
+  String get undo => 'Undo';
+  @override
+  String get delete => 'Delete';
+  @override
+  String get secretsVisible => 'Secrets visible';
+  @override
+  String get secretsVisibleDescription => 'Redaction is off. Tokens and passwords are visible in captures and reports.';
+
+  @override
+  String get capture => 'Capture';
+  @override
+  String get deleteCapture => 'Delete capture';
+  @override
+  String get httpCallsTitle => 'HTTP calls';
+  @override
+  String get layoutIssues => 'Layout issues';
+  @override
+  String get errors => 'Errors';
+  @override
+  String get showFullRequest => 'Show full request';
+  @override
+  String get hideRequest => 'Hide request';
+  @override
+  String get url => 'URL';
+  @override
+  String get status => 'Status';
+  @override
+  String get started => 'Started';
+  @override
+  String get duration => 'Duration';
+  @override
+  String get pending => 'Pending';
+  @override
+  String get networkError => 'Network error';
+  @override
+  String requestHeaders(int n) => 'Request headers · $n';
+  @override
+  String queryParameters(int n) => 'Query parameters · $n';
+  @override
+  String get requestBody => 'Request body';
+  @override
+  String responseHeaders(int n) => 'Response headers · $n';
+  @override
+  String get responseBody => 'Response body';
+  @override
+  String noneFor(String part) => '$part: none';
+  @override
+  String get noQueryParameters => 'No query parameters';
+  @override
+  String copy(String part) => 'Copy ${part.toLowerCase()}';
+  @override
+  String get copied => 'Copied';
+  @override
+  String showAllLines(int n) => 'Show all $n lines';
+  @override
+  String redactionOn(int masked) => 'Redaction on: ${_n(masked, 'value', 'values')} shown as ***';
+  @override
+  String get redactionOff => 'Redaction off: marked values are not masked';
+  @override
+  String get copyStack => 'Copy stack';
+  @override
+  String get layoutChecksDebugOnly => 'Layout checks run in debug builds only.';
+  @override
+  String get networkCaptureUnavailable => "Network capture isn't available on this platform.";
+  @override
+  String imageRequests(int n) => '${_n(n, 'image request', 'image requests')} not listed';
+  @override
+  String statusWord(int code) => switch (code) {
+    200 => 'OK',
+    201 => 'Created',
+    202 => 'Accepted',
+    204 => 'No content',
+    301 || 308 => 'Moved',
+    302 || 303 || 307 => 'Redirect',
+    304 => 'Not modified',
+    400 => 'Bad request',
+    401 => 'Unauthorized',
+    403 => 'Forbidden',
+    404 => 'Not found',
+    405 => 'Method not allowed',
+    408 => 'Timeout',
+    409 => 'Conflict',
+    413 => 'Too large',
+    422 => 'Invalid data',
+    429 => 'Too many requests',
+    500 => 'Server error',
+    502 => 'Bad gateway',
+    503 => 'Unavailable',
+    504 => 'Gateway timeout',
+    < 200 => 'Info',
+    < 300 => 'OK',
+    < 400 => 'Redirect',
+    < 500 => 'Client error',
+    _ => 'Server error',
+  };
+
+  @override
+  String get generateReport => 'Generate report';
+  @override
+  String get reportFormat => 'Report format';
+  @override
+  String reportSubtitle(int captures) => '${captureCount(captures)} · blockers first';
+  @override
+  String get pdfSubtitle => 'Summary, best for sharing';
+  @override
+  String get htmlSubtitle => 'Everything, click a request to see it in full';
+  @override
+  String generateFormat(String format) => 'Generate $format';
+  @override
+  String generateFormatReport(String format) => 'Generate $format report';
+  @override
+  String generating(String format, int done, int total) => 'Generating $format… $done/$total';
+  @override
+  String get reportFailed => "Couldn't create the report";
+  @override
+  String reportFailedFor(String format) => "Couldn't create the $format report";
+  @override
+  String get reportFailedHint => 'The device may be low on storage. Free some space and try again.';
+  @override
+  String get tryAgain => 'Try again';
+}
+
+class QaStringsAr extends QaStrings {
+  const QaStringsAr();
+
+  /// "n plural" for 3 to 10, where the Arabic plural is right; "label: n"
+  /// for the other counts, which would need the singular, dual or accusative.
+  static String _n(int n, String plural, {String? label}) =>
+      n % 100 >= 3 && n % 100 <= 10 ? '$n $plural' : '${label ?? plural}: $n';
+
+  @override
+  TextDirection get direction => TextDirection.rtl;
+
+  @override
+  String captureThisScreen(int captures) => 'التقاط هذه الشاشة. ${captureCount(captures)}.';
+  @override
+  String get moveToOtherSide => 'النقل إلى الجهة الأخرى';
+  @override
+  String get openCaptures => 'فتح اللقطات';
+  @override
+  String get capturing => 'جارٍ الالتقاط…';
+  @override
+  String get captureSaved => 'حُفظت اللقطة';
+
+  @override
+  String get newCapture => 'لقطة جديدة';
+  @override
+  String get close => 'إغلاق';
+  @override
+  String get route => 'المسار';
+  @override
+  String httpCalls(int n) => _n(n, 'طلبات HTTP');
+  @override
+  String failed(int n) => '$n فشل';
+  @override
+  String layoutOverflows(int n) => '$n تجاوز في التخطيط';
+  @override
+  String overflows(int n) => '$n تجاوز';
+  @override
+  String uncaughtErrors(int n) => n == 1 ? '1 خطأ غير معالج' : _n(n, 'أخطاء غير معالجة');
+  @override
+  String get noteLabel => 'ملاحظة (اختياري)';
+  @override
+  String get noteHint => 'ماذا حدث؟ خطوات إعادة المشكلة…';
+  @override
+  String get noteHelper => 'تظهر في التقرير بجانب لقطة الشاشة.';
+  @override
+  String get blocker => 'عائق';
+  @override
+  String get blockerHint => 'يجب إصلاحه قبل الإصدار';
+  @override
+  String get discard => 'تجاهل';
+  @override
+  String get saveCapture => 'حفظ اللقطة';
+  @override
+  String get discardTitle => 'تجاهل هذه اللقطة؟';
+  @override
+  String get discardBody => 'ستُفقد الملاحظة التي كتبتها.';
+  @override
+  String get keepEditing => 'متابعة التحرير';
+
+  @override
+  String get captures => 'اللقطات';
+  @override
+  String get clearAll => 'مسح الكل';
+  @override
+  String clearAllTitle(int n) => 'حذف كل اللقطات ($n)؟';
+  @override
+  String get cannotBeUndone => 'لا يمكن التراجع عن ذلك.';
+  @override
+  String get cancel => 'إلغاء';
+  @override
+  String captureCount(int n) => _n(n, 'لقطات', label: 'اللقطات');
+  @override
+  String blockerCount(int n) => _n(n, 'عوائق', label: 'العوائق');
+  @override
+  String failedCalls(int n) => _n(n, 'طلبات فاشلة');
+  @override
+  String get noCaptures => 'لا توجد لقطات بعد';
+  @override
+  String get noCapturesHint => 'اضغط الزر العائم في أي شاشة لالتقاط مسارها وطلباتها وأخطائها.';
+  @override
+  String get backToApp => 'العودة إلى التطبيق';
+  @override
+  String get noNote => 'بدون ملاحظة';
+  @override
+  String callsMeta(String time, int calls) => '$time · ${_n(calls, 'طلبات', label: 'الطلبات')}';
+  @override
+  String possibleDuplicates(int n) => 'تكرارات محتملة: $n';
+  @override
+  String possibleDuplicateRun(int n) => 'تكرار محتمل · $n مرات';
+  @override
+  String get captureDeleted => 'حُذفت اللقطة';
+  @override
+  String get undo => 'تراجع';
+  @override
+  String get delete => 'حذف';
+  @override
+  String get secretsVisible => 'الأسرار ظاهرة';
+  @override
+  String get secretsVisibleDescription => 'إخفاء الأسرار متوقف. الرموز وكلمات المرور ظاهرة في اللقطات والتقارير.';
+
+  @override
+  String get capture => 'اللقطة';
+  @override
+  String get deleteCapture => 'حذف اللقطة';
+  @override
+  String get httpCallsTitle => 'طلبات HTTP';
+  @override
+  String get layoutIssues => 'مشكلات التخطيط';
+  @override
+  String get errors => 'الأخطاء';
+  @override
+  String get showFullRequest => 'عرض الطلب كاملًا';
+  @override
+  String get hideRequest => 'إخفاء الطلب';
+  @override
+  String get url => 'الرابط';
+  @override
+  String get status => 'الحالة';
+  @override
+  String get started => 'البدء';
+  @override
+  String get duration => 'المدة';
+  @override
+  String get pending => 'قيد التنفيذ';
+  @override
+  String get networkError => 'خطأ في الشبكة';
+  @override
+  String requestHeaders(int n) => 'ترويسات الطلب · $n';
+  @override
+  String queryParameters(int n) => 'معاملات الاستعلام · $n';
+  @override
+  String get requestBody => 'نص الطلب';
+  @override
+  String responseHeaders(int n) => 'ترويسات الاستجابة · $n';
+  @override
+  String get responseBody => 'نص الاستجابة';
+  @override
+  String noneFor(String part) => '$part: لا يوجد';
+  @override
+  String get noQueryParameters => 'لا توجد معاملات استعلام';
+  @override
+  String copy(String part) => 'نسخ $part';
+  @override
+  String get copied => 'تم النسخ';
+  @override
+  String showAllLines(int n) => 'عرض كل الأسطر ($n)';
+  @override
+  String redactionOn(int masked) => 'إخفاء الأسرار مفعّل: ${_n(masked, 'قيم', label: 'القيم')} تظهر كـ ***';
+  @override
+  String get redactionOff => 'إخفاء الأسرار متوقف: القيم المعلّمة غير مخفية';
+  @override
+  String get copyStack => 'نسخ التتبع';
+  @override
+  String get layoutChecksDebugOnly => 'فحص التخطيط يعمل في نسخ التصحيح فقط.';
+  @override
+  String get networkCaptureUnavailable => 'التقاط طلبات الشبكة غير متاح على هذه المنصة.';
+  @override
+  String imageRequests(int n) => 'طلبات صور غير معروضة: $n';
+  @override
+  String statusWord(int code) => switch (code) {
+    200 => 'نجاح',
+    201 => 'تم الإنشاء',
+    202 => 'مقبول',
+    204 => 'بلا محتوى',
+    301 || 308 => 'نُقل',
+    302 || 303 || 307 => 'إعادة توجيه',
+    304 => 'بلا تغيير',
+    400 => 'طلب غير صالح',
+    401 => 'غير مصرّح',
+    403 => 'ممنوع',
+    404 => 'غير موجود',
+    405 => 'طريقة غير مسموحة',
+    408 => 'انتهت المهلة',
+    409 => 'تعارض',
+    413 => 'حجم كبير',
+    422 => 'بيانات غير صالحة',
+    429 => 'طلبات كثيرة',
+    500 => 'خطأ خادم',
+    502 => 'خطأ في البوابة',
+    503 => 'غير متاح',
+    504 => 'انتهت مهلة البوابة',
+    < 200 => 'معلومة',
+    < 300 => 'نجاح',
+    < 400 => 'إعادة توجيه',
+    < 500 => 'خطأ في الطلب',
+    _ => 'خطأ خادم',
+  };
+
+  @override
+  String get generateReport => 'إنشاء التقرير';
+  @override
+  String get reportFormat => 'صيغة التقرير';
+  @override
+  String reportSubtitle(int captures) => '${captureCount(captures)} · العوائق أولًا';
+  @override
+  String get pdfSubtitle => 'ملخص، الأنسب للمشاركة';
+  @override
+  String get htmlSubtitle => 'كل التفاصيل، اضغط أي طلب لعرضه كاملًا';
+  @override
+  String generateFormat(String format) => 'إنشاء $format';
+  @override
+  String generateFormatReport(String format) => 'إنشاء تقرير $format';
+  @override
+  String generating(String format, int done, int total) => 'جارٍ إنشاء $format… $done/$total';
+  @override
+  String get reportFailed => 'تعذّر إنشاء التقرير';
+  @override
+  String reportFailedFor(String format) => 'تعذّر إنشاء تقرير $format';
+  @override
+  String get reportFailedHint => 'قد تكون مساحة التخزين ممتلئة. أفرغ بعض المساحة ثم أعد المحاولة.';
+  @override
+  String get tryAgain => 'إعادة المحاولة';
+}
+
+class _Delegate extends LocalizationsDelegate<QaStrings> {
+  const _Delegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<QaStrings> load(Locale locale) => SynchronousFuture(QaStrings.forLocale(locale));
+
+  @override
+  bool shouldReload(_Delegate old) => false;
+}
