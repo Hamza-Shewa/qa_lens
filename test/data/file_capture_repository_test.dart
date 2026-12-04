@@ -1,0 +1,82 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qa_lens/src/data/file_capture_repository.dart';
+import 'package:qa_lens/src/domain/capture.dart';
+
+Capture capture(String id, DateTime at, {String? note}) => Capture(
+  id: id,
+  createdAt: at,
+  route: RouteInfo(path: '/$id'),
+  environment: const CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true),
+  note: note,
+);
+
+void main() {
+  late Directory dir;
+  late FileCaptureRepository repo;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('qa_lens_repo');
+    repo = FileCaptureRepository(directory: () async => dir);
+  });
+
+  tearDown(() => dir.delete(recursive: true));
+
+  test('saved captures load back newest first', () async {
+    await repo.save(capture('a-old', DateTime.utc(2026, 1, 1), note: 'first'));
+    await repo.save(capture('b-new', DateTime.utc(2026, 6, 1)));
+
+    final loaded = await repo.loadAll();
+
+    expect(loaded.map((c) => c.id), ['b-new', 'a-old']);
+    expect(loaded.last.note, 'first');
+  });
+
+  test('a new repository on the same folder sees earlier captures (survives restart)', () async {
+    await repo.save(capture('a', DateTime.utc(2026)));
+    final reopened = FileCaptureRepository(directory: () async => dir);
+    expect((await reopened.loadAll()).single.id, 'a');
+  });
+
+  test('the screenshot is stored and read back byte for byte', () async {
+    final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+    await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: png);
+
+    expect(await repo.screenshot('a'), png);
+    expect(await repo.screenshot('missing'), isNull);
+  });
+
+  test('delete removes the capture and its screenshot', () async {
+    await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
+    await repo.save(capture('b', DateTime.utc(2026)));
+
+    await repo.delete('a');
+
+    expect((await repo.loadAll()).map((c) => c.id), ['b']);
+    expect(await repo.screenshot('a'), isNull);
+  });
+
+  test('clear removes every capture', () async {
+    await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
+    await repo.save(capture('b', DateTime.utc(2026)));
+
+    await repo.clear();
+
+    expect(await repo.loadAll(), isEmpty);
+    expect(dir.listSync().whereType<File>(), isEmpty);
+  });
+
+  test('a damaged file is skipped and the others still load', () async {
+    await repo.save(capture('good', DateTime.utc(2026)));
+    File('${dir.path}/broken.json').writeAsStringSync('{not json');
+
+    expect((await repo.loadAll()).map((c) => c.id), ['good']);
+  });
+
+  test('no temp files are left behind after a save', () async {
+    await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
+    expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);
+  });
+}
