@@ -142,6 +142,16 @@ void main() {
     expect('<script'.allMatches(page), hasLength(2), reason: 'only the i18n block and the report script');
   });
 
+  test('a "</script>" in the script\'s own text cannot close the script', () async {
+    const evil = '</script><script>alert(1)</script>';
+    final page = await html(strings: const _ScriptStrings(evil));
+
+    expect('<script'.allMatches(page), hasLength(2), reason: 'only the i18n block and the report script');
+    final i18n = RegExp(r'<script type="application/json" id="i18n">(.*?)</script>').firstMatch(page)!.group(1)!;
+    expect(i18n, isNot(contains('<')));
+    expect((jsonDecode(i18n) as Map)['copied'], evil, reason: 'the script still reads the text as it was');
+  });
+
   test('layout issues and errors are listed with where they happened', () async {
     final page = await html();
 
@@ -214,4 +224,14 @@ void main() {
 
     expect(page, contains('q: %E9\npage: 2\nn%E9: 1'));
   });
+}
+
+/// English, with one string of the page script's own text replaced.
+class _ScriptStrings extends QaStringsEn {
+  const _ScriptStrings(this._copied);
+
+  final String _copied;
+
+  @override
+  String get copiedToClipboard => _copied;
 }

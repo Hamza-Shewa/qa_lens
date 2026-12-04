@@ -1,6 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, TextDirection;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
@@ -150,6 +151,50 @@ void main() {
 
     expect(sharer.shared, isEmpty);
     expect(ReportService.lastFormat, ReportFormat.pdf, reason: 'kept even when it failed, so a retry offers it');
+  });
+
+  group('the default builders, in a background isolate', () {
+    // A real 1×1 PNG, so the default screenshot steps run too.
+    final realPng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    );
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      controller = QaLensController(
+        repository: MemoryCaptureRepository(),
+        config: const QaLensConfig(),
+        route: () => RouteSnapshot.empty,
+      );
+      await controller.load();
+      await controller.save(draft('ads', DateTime(2026, 12, 4, 14), png: realPng));
+      await controller.save(draft('login', DateTime(2026, 12, 4, 15)));
+    });
+
+    // Only the platform lookups are replaced; fonts, screenshots and both
+    // builders are the ones an app gets.
+    ReportService real() => ReportService(controller: controller, sharer: sharer, info: (_) async => info());
+
+    for (final strings in const [QaStringsEn(), QaStringsAr()]) {
+      final lang = strings.direction == TextDirection.rtl ? 'ar' : 'en';
+
+      test('PDF, $lang', () async {
+        final file = await real().build(ReportFormat.pdf, strings);
+
+        expect(latin1.decode(file.bytes.sublist(0, 5)), '%PDF-');
+        expect(latin1.decode(file.bytes.sublist(file.bytes.length - 6)).trim(), '%%EOF');
+        expect(latin1.decode(file.bytes), contains('/FontFile2'), reason: 'the fonts are embedded');
+      });
+
+      test('HTML, $lang', () async {
+        final page = utf8.decode((await real().build(ReportFormat.html, strings)).bytes);
+
+        expect(page, startsWith('<!DOCTYPE html>\n<html lang="$lang"'));
+        expect(page, contains('/ads'));
+        expect(page, contains('/login'));
+        expect(page, contains('data:image/jpeg;base64,'), reason: 'the screenshot went through the JPEG step');
+      });
+    }
   });
 
   test('failureOf reads out-of-space errors on every platform', () {

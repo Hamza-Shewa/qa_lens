@@ -19,6 +19,22 @@ class ReportRun extends ChangeNotifier {
   /// Why the last attempt failed; null when it worked or none was made.
   ReportFailure? failure;
 
+  bool _disposed = false;
+
+  /// The button that owns this run can go while a report builds ("Clear
+  /// all", the overlay closing). The build goes on and is shared; there is
+  /// just nothing left to show its progress.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   /// Builds and shares [format]. True when the share sheet opened.
   Future<bool> start(ReportFormat format, QaStrings strings, {Rect? origin}) async {
     if (busy) return false;
@@ -99,26 +115,30 @@ class _ReportButtonState extends State<ReportButton> {
     final format = formats.single;
     return ListenableBuilder(
       listenable: _run,
-      builder: (context, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_run.failure != null && !_run.busy) ...[
-            ReportErrorBanner(
-              title: strings.reportFailedFor(_label(format)),
-              failure: _run.failure!,
-              otherFormat: false,
+      // Back stays on the list while it builds, as the format sheet does.
+      builder: (context, _) => PopScope(
+        canPop: !_run.busy,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_run.failure != null && !_run.busy) ...[
+              ReportErrorBanner(
+                title: strings.reportFailedFor(_label(format)),
+                failure: _run.failure!,
+                otherFormat: false,
+              ),
+              const SizedBox(height: 12),
+            ],
+            _GenerateButton(
+              run: _run,
+              format: format,
+              idleLabel: strings.generateFormatReport(_label(format)),
+              idleIcon: format == ReportFormat.pdf ? Icons.summarize_outlined : Icons.code,
+              onPressed: (origin) => _run.start(format, strings, origin: origin),
             ),
-            const SizedBox(height: 12),
           ],
-          _GenerateButton(
-            run: _run,
-            format: format,
-            idleLabel: strings.generateFormatReport(_label(format)),
-            idleIcon: format == ReportFormat.pdf ? Icons.summarize_outlined : Icons.code,
-            onPressed: (origin) => _run.start(format, strings, origin: origin),
-          ),
-        ],
+        ),
       ),
     );
   }

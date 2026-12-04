@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:bidi/bidi.dart' as bidi;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/report/pdf_report.dart';
@@ -257,6 +258,128 @@ void main() {
     expect(text, contains('"token": "***"'));
     expect(text, isNot(contains('BLOCKER')));
     expect(runesIn(doc, 'Arabic').any((r) => r >= 0xFE70 && r <= 0xFEFF), isTrue);
+  });
+
+  group('Arabic in bodies, routes and error messages is shaped and in reading order', () {
+    /// How one Arabic word looks drawn: its joined letter forms, last
+    /// letter first, as pdf draws a word left to right.
+    String drawn(String word) => String.fromCharCodes(bidi.BidiString.fromLogical(word).paragraphs.single.bidiText);
+
+    final capture = Capture(
+      id: 'ar',
+      createdAt: DateTime(2026, 12, 4),
+      route: const RouteInfo(path: '/ads/سيارات'),
+      environment: env,
+      // Words that are nowhere else in the report.
+      calls: [call(1, status: 500, body: 'نعناع برتقال', response: '{"message":"ليمون رمان كرز"}')],
+      errors: [
+        CapturedError(message: 'تفاح موز عنب', time: DateTime(2026)),
+        CapturedError(message: 'Exception: ${'تين ' * 50}', time: DateTime(2026)),
+      ],
+      layoutIssues: [
+        LayoutIssue(kind: LayoutIssueKind.overflow, message: 'خوخ ${'زيتون ' * 40}جزر', firstSeen: DateTime(2026)),
+      ],
+    );
+
+    for (final strings in const [QaStringsEn(), QaStringsAr()]) {
+      test('in the ${strings.direction.name} report', () async {
+        final report = PdfReport(strings: strings, fonts: fonts, shrink: (png, _) async => png, compress: false);
+        final runs = await pdfRunsAt(await report.document(info, [ReportEntry(capture)]));
+        // The run that is [word], give or take the JSON quotes around it.
+        ({String text, double x, double y}) at(String word) => runs.firstWhere(
+          (r) => r.text.replaceAll(RegExp(r'["{}:,]'), '') == word,
+          orElse: () => throw StateError('"$word" not drawn'),
+        );
+
+        final base = [
+          for (final r in runs)
+            for (final rune in r.text.runes)
+              if (rune >= 0x0621 && rune <= 0x064A && rune != 0x0640) rune,
+        ];
+        expect(base, isEmpty, reason: 'every Arabic letter is drawn in its joined form');
+
+        // Right to left: the first word is the rightmost.
+        final body = [at(drawn('نعناع')), at(drawn('برتقال'))];
+        expect(body[0].y, body[1].y);
+        expect(body[0].x, greaterThan(body[1].x), reason: 'request body "نعناع برتقال"');
+        final error = [at(drawn('تفاح')), at(drawn('موز')), at(drawn('عنب'))];
+        for (var i = 1; i < error.length; i++) {
+          expect(error[i].y, error[0].y, reason: 'error message "تفاح موز عنب" is one line');
+          expect(error[i].x, lessThan(error[i - 1].x), reason: 'error message "تفاح موز عنب"');
+        }
+
+        // Long messages wrap. Arabic first: the first word starts the top
+        // line, on the right, and the last word is on a line below.
+        final peach = at(drawn('خوخ'));
+        final olives = [
+          for (final r in runs)
+            if (r.text == drawn('زيتون')) r,
+        ];
+        expect({for (final r in olives) r.y}, hasLength(greaterThan(1)), reason: 'the layout message wraps');
+        expect(olives.every((r) => r.y <= peach.y), isTrue, reason: '"خوخ" is on the first line');
+        expect(olives.where((r) => r.y == peach.y).every((r) => r.x < peach.x), isTrue, reason: 'at its right end');
+        expect(at(drawn('جزر')).y, lessThan(peach.y));
+        // Latin first: "Exception:" starts the top line, on the left.
+        final exception = at('Exception');
+        final figs = [
+          for (final r in runs)
+            if (r.text == drawn('تين')) r,
+        ];
+        expect({for (final r in figs) r.y}, hasLength(greaterThan(1)), reason: 'the error message wraps');
+        expect(figs.every((r) => r.y <= exception.y), isTrue, reason: '"Exception:" is on the first line');
+        expect(figs.where((r) => r.y == exception.y).every((r) => r.x > exception.x), isTrue, reason: 'at its left');
+
+        // A line that starts in Latin stays left to right; only its Arabic
+        // part reads right to left.
+        final message = [at('message'), at(drawn('كرز')), at(drawn('رمان')), at(drawn('ليمون'))];
+        for (var i = 1; i < message.length; i++) {
+          expect(message[i].y, message[0].y, reason: '"message": "ليمون رمان كرز" is one line');
+          expect(message[i].x, greaterThan(message[i - 1].x), reason: '"message": "ليمون رمان كرز"');
+        }
+        expect(
+          runs.firstWhere((r) => r.text.startsWith('/ads/')).text,
+          '/ads/${drawn('سيارات')}',
+          reason: 'the route keeps its Latin start on the left',
+        );
+
+        // Plain JSON and paths are untouched.
+        expect(runs.map((r) => r.text), contains('/api/ads/8812'));
+      });
+    }
+  });
+
+  group('any line break in a note or a body', () {
+    for (final (name, br) in const [
+      ('CR', '\r'),
+      ('CRLF', '\r\n'),
+      ('U+2028', '\u2028'),
+      ('U+2029', '\u2029'),
+      ('U+0085', '\u0085'),
+    ]) {
+      for (final strings in const [QaStringsEn(), QaStringsAr()]) {
+        test('$name breaks the line in the ${strings.direction.name} report, even before "…"', () async {
+          final report = PdfReport(strings: strings, fonts: fonts, shrink: (png, _) async => png, compress: false);
+          final capture = Capture(
+            id: 'br',
+            createdAt: DateTime(2026, 12, 4),
+            route: const RouteInfo(path: '/ads'),
+            environment: env,
+            note: 'Kiwi is 0$br…السعر صفر$br½ Mango',
+            calls: [call(1, status: 500, body: 'Apricot$br…Banana', response: 'خطأ$br…ثاني')],
+          );
+          final runs = await pdfRunsAt(await report.document(info, [ReportEntry(capture)]));
+
+          final drawn = {for (final r in runs) ...r.text.runes};
+          expect(drawn.intersection({0x0D, 0x85, 0x2028, 0x2029}), isEmpty, reason: 'no break is drawn as a glyph');
+          final apricot = runs.firstWhere((r) => r.text == 'Apricot');
+          final banana = runs.firstWhere((r) => r.text == '…Banana');
+          expect(banana.y, lessThan(apricot.y), reason: 'the body goes on on the next line');
+          final kiwi = runs.firstWhere((r) => r.text == 'Kiwi');
+          final mango = runs.firstWhere((r) => r.text == 'Mango');
+          expect(mango.y, lessThan(kiwi.y), reason: 'the note is three lines');
+        });
+      }
+    }
   });
 
   test('build returns a PDF file', () async {

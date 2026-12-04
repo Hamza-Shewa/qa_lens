@@ -442,8 +442,9 @@ class HtmlReport {
   /// Text with its line breaks kept.
   static String _lines(String text) => _e(text).replaceAll('\n', '<br>');
 
-  /// JSON inside `<script>`: `<` is escaped so no text can close the tag.
-  static String _json(Object value) => jsonEncode(value).replaceAll('<', r'<');
+  /// JSON inside `<script>`: `<` is written as the JSON escape `\u003c`, so
+  /// no text can close the tag, and the script still reads it as `<`.
+  static String _json(Object value) => jsonEncode(value).replaceAll('<', r'\u003c');
 
   static String _e(String text) => _escape.convert(text);
 

@@ -24,8 +24,13 @@ void main() {
   late FakeSharer sharer;
   late List<ReportFormat> built;
 
+  late ReportService service;
+
   /// Holds the build open until completed, to see the busy state.
   Completer<void>? gate;
+
+  /// Holds the screenshot step open, before progress reaches the last capture.
+  Completer<void>? screenshotGate;
   Object? buildError;
 
   Future<Uint8List> fakeBuild(ReportFormat format) async {
@@ -35,7 +40,12 @@ void main() {
     return Uint8List(1);
   }
 
-  Future<void> pump(WidgetTester tester, {QaLensConfig config = const QaLensConfig(), Locale? locale}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    QaLensConfig config = const QaLensConfig(),
+    Locale? locale,
+    bool screenshot = false,
+  }) async {
     controller = QaLensController(
       repository: MemoryCaptureRepository(),
       config: config,
@@ -50,15 +60,20 @@ void main() {
             createdAt: DateTime(2026, 12, 4, 14, id == 'a' ? 1 : 2),
             route: RouteInfo(path: '/$id'),
             environment: const CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true),
+            screenshotPng: screenshot && id == 'a' ? Uint8List.fromList([1, 2, 3]) : null,
           ),
         );
       }
     });
-    final service = ReportService(
+    service = ReportService(
       controller: controller,
       sharer: sharer,
       fonts: () async => const ReportFonts({}),
       info: (_) async => info(),
+      preparePdf: (png) async {
+        if (screenshotGate case final gate?) await gate.future;
+        return png;
+      },
       buildPdf: (_) => fakeBuild(ReportFormat.pdf),
       buildHtml: (_) => fakeBuild(ReportFormat.html),
     );
@@ -87,6 +102,7 @@ void main() {
     sharer = FakeSharer();
     built = [];
     gate = null;
+    screenshotGate = null;
     buildError = null;
     ReportService.lastFormat = null;
   });
@@ -236,6 +252,54 @@ void main() {
       expect(built, [ReportFormat.pdf], reason: 'a tap while busy does not start a second build');
       expect(sharer.shared.single.file.mimeType, 'application/pdf');
       expect(find.text('Generate PDF report'), findsOneWidget);
+    });
+
+    testWidgets('if the button goes away mid-build, the report is still shared, without an error', (tester) async {
+      // The list can lose its button while a report builds: "Clear all", or
+      // the overlay closing. Here it goes while the screenshots are read,
+      // so progress is still to come.
+      await pump(tester, config: const QaLensConfig(htmlReport: false), screenshot: true);
+      screenshotGate = Completer();
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pump();
+      expect(find.text('Generating PDF… 1/2'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      screenshotGate!.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(built, [ReportFormat.pdf]);
+      expect(sharer.shared.single.file.mimeType, 'application/pdf');
+    });
+
+    testWidgets('back does not leave the list while the report builds, as with the sheet', (tester) async {
+      await pump(tester, config: const QaLensConfig(htmlReport: false));
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(body: ReportButton(service: service)),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      final list = ModalRoute.of(tester.element(find.text('Generate PDF report')))!;
+      gate = Completer();
+
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(list.isCurrent, isTrue, reason: 'back is held while busy');
+
+      gate!.complete();
+      await tester.pumpAndSettle();
+      expect(sharer.shared, hasLength(1));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(list.isActive, isFalse, reason: 'once done, back works again');
     });
 
     testWidgets('a failure shows in place, without suggesting another format', (tester) async {

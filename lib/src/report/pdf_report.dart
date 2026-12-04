@@ -114,7 +114,7 @@ class PdfReport {
         pw.SizedBox(height: 6),
         pw.Text(strings.qaReport, style: _style(30, bold: true)),
         pw.SizedBox(height: 4),
-        pw.Text(_bidiSafe(info.appName), style: _style(16, bold: true, color: _colors.muted)),
+        _text(info.appName, 16, bold: true, color: _colors.muted),
         pw.SizedBox(height: 20),
         _divider(),
         pw.SizedBox(height: 12),
@@ -495,7 +495,7 @@ class PdfReport {
   static const _routeChars = 200;
 
   static String _fitNote(String note) {
-    final fit = fitLines(note, width: _noteChars, maxLines: _noteLines);
+    final fit = fitLines(_plain(note), width: _noteChars, maxLines: _noteLines);
     return fit.cut == 0 ? note : '${fit.text}…';
   }
 
@@ -509,7 +509,7 @@ class PdfReport {
     // which never splits across pages, always fits on one.
     final cut = body == null || body.isEmpty
         ? null
-        : fitLines(prettyBody(body), width: _bodyColumnChars, maxLines: maxBodyLines);
+        : fitLines(_plain(prettyBody(body)), width: _bodyColumnChars, maxLines: maxBodyLines);
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -555,29 +555,44 @@ class PdfReport {
     ];
   }
 
-  pw.Widget _codeLine(String message, String where, ui.Color color) => pw.Padding(
-    padding: const pw.EdgeInsets.only(bottom: 4),
-    child: pw.Directionality(
-      textDirection: pw.TextDirection.ltr,
-      child: pw.SizedBox(
-        width: double.infinity,
-        child: pw.RichText(
-          textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left,
-          text: pw.TextSpan(
-            style: _monoStyle(8.5, color: color),
-            children: [
-              pw.TextSpan(text: _cut(message, _messageChars)),
-              if (where.isNotEmpty)
+  /// An error or layout message on one line, then where it happened. A
+  /// message with Arabic is set as [_lines] says; the place stays as it is.
+  pw.Widget _codeLine(String message, String where, ui.Color color) {
+    final text = _cut(_plain(message).replaceAll('\n', ' '), _messageChars);
+    final place = _cut(_plain(where).replaceAll('\n', ' '), _routeChars);
+    final arabic = _arabic.hasMatch(text);
+    final rtl = arabic && _startsRightToLeft(text);
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 4),
+      child: pw.Directionality(
+        textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+        child: pw.SizedBox(
+          width: double.infinity,
+          child: pw.RichText(
+            textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left,
+            text: pw.TextSpan(
+              style: _monoStyle(8.5, color: color),
+              children: [
                 pw.TextSpan(
-                  text: '   ${_cut(where, _routeChars)}',
-                  style: _monoStyle(8.5, color: _colors.muted),
+                  text: !arabic
+                      ? text
+                      : rtl
+                      ? _bidiSafe(text)
+                      : _visual(text),
+                  style: arabic ? _style(8.5, color: color, arabicFirst: true) : null,
                 ),
-            ],
+                if (place.isNotEmpty)
+                  pw.TextSpan(
+                    text: '   ${rtl ? _bidiSafe(place) : place}',
+                    style: _monoStyle(8.5, color: _colors.muted),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   // --------------------------------------------------------------- shared
 
@@ -649,33 +664,103 @@ class PdfReport {
     child: pw.Text(text, style: _style(7.5, bold: true, color: _colors.status4xx)),
   );
 
-  /// Plain text that may be in another script than the report: an Arabic
-  /// note in an English report is laid out right to left, and the other
-  /// way round.
-  pw.Widget _text(String text, double size) {
-    final rtl = _arabic.hasMatch(text);
-    return pw.Directionality(
-      textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-      child: pw.SizedBox(
-        width: double.infinity,
-        child: pw.Text(
-          _bidiSafe(text),
-          style: _style(size, arabicFirst: rtl),
-          textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left,
-        ),
-      ),
+  /// Plain text that may be in another script than the report: notes, app
+  /// and device names. See [_lines].
+  pw.Widget _text(String text, double size, {bool bold = false, ui.Color? color}) => _lines(
+    text,
+    style: _style(size, bold: bold, color: color),
+    arabic: _style(size, bold: bold, color: color, arabicFirst: true),
+    fill: true,
+  );
+
+  /// Routes, URLs, methods and bodies: monospace, left to right. A line
+  /// with Arabic in it is set as [_lines] says.
+  pw.Widget _mono(String text, double size, {ui.Color? color, bool medium = false}) => _lines(
+    text,
+    style: _monoStyle(size, color: color, medium: medium),
+    arabic: _style(size, color: color, arabicFirst: true),
+  );
+
+  /// [text] line by line, each in the direction of its own script.
+  ///
+  /// Text without Arabic is drawn left to right exactly as it is: JSON,
+  /// URLs and stack frames are never reordered.
+  ///
+  /// A line with Arabic is set in [arabic], the Arabic face, whose Latin
+  /// letters keep the line in one font, so it is shaped and ordered as a
+  /// whole. Its direction is that of its first strong letter, as the
+  /// Unicode bidi algorithm has it (rules P2 and P3):
+  /// - Arabic first: drawn right to left. pdf shapes and orders it, and a
+  ///   long line wraps with its first words at the top right.
+  /// - Latin first, as in `"message": "خطأ"`: shaped and put in visual
+  ///   order here, then drawn left to right, so the Latin start stays on
+  ///   the left and a long line wraps from the left. pdf would get a line
+  ///   like this right too, but only while it fits: it wraps right-to-left
+  ///   text word by word from the end.
+  ///
+  /// [fill] spans the full width, for text aligned to the report's side.
+  pw.Widget _lines(String text, {required pw.TextStyle style, required pw.TextStyle arabic, bool fill = false}) {
+    final plain = _plain(text);
+    if (!_arabic.hasMatch(plain)) return _line(plain, style, rtl: false, fill: fill);
+    final lines = plain.split('\n');
+    final drawn = [
+      for (final line in lines)
+        if (!_arabic.hasMatch(line))
+          _line(line.isEmpty ? ' ' : line, style, rtl: false, fill: fill)
+        else if (_startsRightToLeft(line))
+          _line(_bidiSafe(line), arabic, rtl: true, fill: fill)
+        else
+          _line(_visual(line), arabic, rtl: false, fill: fill),
+    ];
+    if (drawn.length == 1) return drawn.single;
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < drawn.length; i++)
+          i == 0
+              ? drawn[i]
+              : pw.Padding(
+                  padding: pw.EdgeInsets.only(top: style.lineSpacing ?? 0),
+                  child: drawn[i],
+                ),
+      ],
     );
   }
 
-  /// Routes, URLs, methods and bodies: monospace and always left to right.
-  pw.Widget _mono(String text, double size, {ui.Color? color, bool medium = false}) => pw.Directionality(
-    textDirection: pw.TextDirection.ltr,
-    child: pw.Text(
-      text,
-      style: _monoStyle(size, color: color, medium: medium),
-      textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left,
-    ),
-  );
+  pw.Widget _line(String text, pw.TextStyle style, {required bool rtl, required bool fill}) {
+    final line = pw.Text(text, style: style, textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left);
+    return pw.Directionality(
+      textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+      child: fill ? pw.SizedBox(width: double.infinity, child: line) : line,
+    );
+  }
+
+  /// Whether the first letter with a direction is right to left (Arabic).
+  static bool _startsRightToLeft(String line) {
+    for (final unit in line.codeUnits) {
+      switch (bidi.getCharacterType(unit)) {
+        case bidi.CharacterType.ltr:
+          return false;
+        case bidi.CharacterType.rtl || bidi.CharacterType.al:
+          return true;
+        default:
+          continue;
+      }
+    }
+    return false;
+  }
+
+  /// One line in visual order, its Arabic letters joined: ready to draw
+  /// left to right.
+  static String _visual(String line) {
+    try {
+      return String.fromCharCodes([
+        for (final paragraph in bidi.BidiString.fromLogical(_bidiSafe(line)).paragraphs) ...paragraph.bidiText,
+      ]);
+    } on Object {
+      return line;
+    }
+  }
 
   pw.TextStyle _style(double size, {bool bold = false, ui.Color? color, bool arabicFirst = false}) => pw.TextStyle(
     font: arabicFirst ? (bold ? _f.arabicBold : _f.arabic) : (bold ? _f.sansBold : _f.sans),
@@ -695,11 +780,21 @@ class PdfReport {
     color: _pdf(color ?? _colors.text),
   );
 
+  /// Every kind of line break: CR LF, CR, NEL, the Unicode line and
+  /// paragraph separators, and the information separators that the bidi
+  /// algorithm also ends a paragraph at.
+  static final _breaks = RegExp('\r\n?|[\x1C-\x1E\x85\u2028\u2029]');
+
+  /// [text] with every line break as `\n`, the only one that pdf and
+  /// [fitLines] break at. pdf draws any other as a glyph, and one before
+  /// "…" fails right-to-left text, see [_bidiSafe].
+  static String _plain(String text) => text.replaceAll(_breaks, '\n');
+
   /// The bidi package that pdf runs right-to-left text through fails on a
   /// line that starts with a character such as "…", "½" or "ﬁ". A tester's
   /// note can start that way, so such a line gets a leading space.
   static String _bidiSafe(String text) =>
-      [for (final line in text.split('\n')) _bidiParses(line) ? line : ' $line'].join('\n');
+      [for (final line in _plain(text).split('\n')) _bidiParses(line) ? line : ' $line'].join('\n');
 
   static bool _bidiParses(String line) {
     if (line.isEmpty) return true;
