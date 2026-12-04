@@ -594,6 +594,37 @@ void main() {
     expect(camera, findsOneWidget);
     await unmount(tester);
   });
+
+  testWidgets("a call started in a new screen's initState belongs to that screen", (tester) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const _LoadsOnOpen()));
+    await tester.pumpAndSettle();
+
+    await capture(tester);
+
+    expect(find.text('1 HTTP call'), findsOneWidget);
+    await unmount(tester);
+  });
+}
+
+/// Starts a call as it opens, like most screens that load their data.
+class _LoadsOnOpen extends StatefulWidget {
+  const _LoadsOnOpen();
+
+  @override
+  State<_LoadsOnOpen> createState() => _LoadsOnOpenState();
+}
+
+class _LoadsOnOpenState extends State<_LoadsOnOpen> {
+  @override
+  void initState() {
+    super.initState();
+    // Never answered in a widget test; only its start matters here.
+    HttpClient().getUrl(Uri.parse('http://qa.test/api/ads/8812')).ignore();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Text('Ad page'));
 }
 
 class _Counter extends StatefulWidget {

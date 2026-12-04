@@ -86,7 +86,9 @@ class CallRecord {
   final DateTime startedAt;
 
   /// The screen the call started on. Weak, so popped screens can be freed.
-  final WeakReference<Object>? route;
+  /// Set a frame late for a call started while a new screen is being built
+  /// (see [CallLog.afterBuild]).
+  WeakReference<Object>? route;
   final Stopwatch _clock;
 
   Map<String, String> requestHeaders = const {};
@@ -192,20 +194,27 @@ class CallLog {
   /// then calls are recorded untagged.
   Object? Function() currentRoute = () => null;
 
+  /// Runs its callback once the frame being built is done and returns true,
+  /// or returns false when no frame is being built. A screen's `initState`
+  /// runs while its route is still being put in place, so a call it starts
+  /// is given its screen after that frame. Set by the wrapper.
+  bool Function(void Function() then) afterBuild = _never;
+
+  static bool _never(void Function() then) => false;
+
   final _records = <CallRecord>[];
   int _nextId = 1;
 
   List<CallRecord> get records => List.unmodifiable(_records);
 
   CallRecord start(String method, Uri uri) {
-    final route = currentRoute();
-    final record = CallRecord(
-      id: _nextId++,
-      method: method,
-      uri: uri,
-      route: route == null ? null : WeakReference(route),
-      bodyLimit: bodyLimit,
-    );
+    final record = CallRecord(id: _nextId++, method: method, uri: uri, route: null, bodyLimit: bodyLimit);
+    void tag() {
+      final route = currentRoute();
+      record.route = route == null ? null : WeakReference(route);
+    }
+
+    if (!afterBuild(tag)) tag();
     _records.add(record);
     if (_records.length > maxCalls) _dropOne();
     return record;

@@ -149,7 +149,8 @@ class _QaLensState extends State<QaLens> {
 
     final log = QaLens._sharedLog
       ..bodyLimit = widget.config.maxBodyBytes
-      ..currentRoute = currentRoute;
+      ..currentRoute = currentRoute
+      ..afterBuild = _afterBuild;
     installNetworkCapture(log);
     _capturing = true;
     if (!_frameHook) {
@@ -188,6 +189,13 @@ class _QaLensState extends State<QaLens> {
 
   static ErrorCollector? _liveErrors;
 
+  static bool _afterBuild(void Function() then) {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) return false;
+    scheduler.addPostFrameCallback((_) => then());
+    return true;
+  }
+
   static bool _frameHook = false;
   static bool _capturing = false;
 
@@ -200,6 +208,7 @@ class _QaLensState extends State<QaLens> {
     _capturing = false;
     uninstallNetworkCapture();
     QaLens._sharedLog.currentRoute = () => null;
+    QaLens._sharedLog.afterBuild = (_) => false;
     QaLens._sharedLog.clear();
     _errors?.uninstall();
     if (identical(_liveErrors, _errors)) _liveErrors = null;
