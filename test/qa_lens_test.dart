@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/qa_lens.dart';
@@ -148,7 +149,7 @@ void main() {
     expect(saved.route.path, '/ads');
     expect(find.text('New capture'), findsNothing);
     expect(find.text('Capture saved'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget, reason: 'the badge counts saved captures');
+    expect(find.bySemanticsLabel('Open captures. 1 capture.'), findsOneWidget, reason: 'the list button counts them');
     await unmount(tester);
   });
 
@@ -210,6 +211,33 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('with a qa_lens page open, Android sends back to Flutter even when the app is at its root', (
+    tester,
+  ) async {
+    // With predictive back (Android 16+), Android only sends back to Flutter
+    // after Flutter says it handles it. The app's MaterialApp says "no" on
+    // its root screen, which closed the whole app instead of the list.
+    final handlesBack = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.setFrameworkHandlesBack') handlesBack.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(handlesBack.lastOrNull, isNot(isTrue), reason: 'the app alone, on its root screen');
+
+    await tester.longPress(camera);
+    await tester.pumpAndSettle();
+
+    expect(handlesBack.last, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('No captures yet'), findsNothing);
+    expect(find.text('Home page'), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('a long press opens the captures list', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -221,6 +249,29 @@ void main() {
     await tester.tap(find.text('Back to the app'));
     await tester.pumpAndSettle();
     expect(find.text('No captures yet'), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('once there are captures, a list button under the capture button opens them', (tester) async {
+    final listButton = find.byKey(QaFloatingButton.listButtonKey);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(listButton, findsNothing, reason: 'nothing to list yet');
+
+    await capture(tester);
+    await tester.tap(find.text('Save capture'));
+    await tester.pumpAndSettle();
+
+    expect(listButton, findsOneWidget);
+    expect(find.descendant(of: listButton, matching: find.text('1')), findsOneWidget);
+    expect(tester.getSize(listButton), const Size(56, 48), reason: 'a full touch target');
+    expect(tester.getCenter(listButton).dx, tester.getCenter(camera).dx);
+    expect(tester.getTopLeft(listButton).dy, greaterThan(tester.getBottomLeft(camera).dy));
+
+    await tester.tap(listButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Captures'), findsOneWidget);
+    expect(find.text('New capture'), findsNothing, reason: 'it opens the list, it does not capture');
     await unmount(tester);
   });
 

@@ -45,6 +45,9 @@ abstract class QaStrings {
   String captureThisScreen(int captures);
   String get moveToOtherSide;
   String get openCaptures;
+
+  /// The list button under the capture button, for screen readers.
+  String openCapturesWithCount(int captures) => '$openCaptures. ${captureCount(captures)}.';
   String get capturing;
   String get captureSaved;
 

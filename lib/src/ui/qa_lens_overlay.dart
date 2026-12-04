@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tidy_log/tidy_log.dart';
 
@@ -94,7 +95,15 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
 
   void _onPanelDepth(int depth) {
     void apply() {
-      if (mounted && depth != _depth) setState(() => _depth = depth);
+      if (!mounted || depth == _depth) return;
+      // With predictive back (Android 16+), Android sends back to Flutter
+      // only if told to. The app's MaterialApp decides that from its own
+      // navigator and says no on its root screen, which would close the
+      // app instead of qa_lens's page. It is left on when the page closes:
+      // back still works (Flutter hands it to Android when nothing pops),
+      // and the app sets it again on its next navigation.
+      if (_depth == 0 && depth > 0) unawaited(SystemNavigator.setFrameworkHandlesBack(true));
+      setState(() => _depth = depth);
     }
 
     // The navigator can report a change while it builds.

@@ -28,6 +28,8 @@ class FabDock {
 ///
 /// Tap captures the screen, long press opens the captures list, and a drag
 /// of more than 8 dp moves it; on release it snaps to the nearest side.
+/// Once there are captures, a list button with their count is docked under
+/// it, so the list can be found without knowing about the long press.
 class QaFloatingButton extends StatefulWidget {
   const QaFloatingButton({
     super.key,
@@ -37,7 +39,8 @@ class QaFloatingButton extends StatefulWidget {
     this.busy = false,
   });
 
-  /// Saved captures, shown in the badge when more than zero.
+  /// Saved captures. When more than zero, the list button under the
+  /// capture button shows it.
   final int count;
   final VoidCallback onCapture;
   final VoidCallback onOpenCaptures;
@@ -49,6 +52,11 @@ class QaFloatingButton extends StatefulWidget {
   static const liftedSize = 64.0;
   static const inset = 16.0;
   static const dragThreshold = 8.0;
+
+  /// The list button's tap target, and its gap below the capture button.
+  static const listTarget = Size(56, 48);
+  static const listGap = 2.0;
+  static const listButtonKey = ValueKey('qa_lens.listButton');
 
   @override
   State<QaFloatingButton> createState() => _QaFloatingButtonState();
@@ -78,19 +86,25 @@ class _QaFloatingButtonState extends State<QaFloatingButton> with SingleTickerPr
 
   void _onSnap() => setState(() {});
 
-  // Room the button can move in, inside the safe area.
-  Rect _room(Size screen, EdgeInsets padding) => Rect.fromLTRB(
-    padding.left + QaFloatingButton.inset,
-    padding.top + QaFloatingButton.inset,
-    math.max(
+  bool get _showList => widget.count > 0;
+
+  // Room the button can move in, inside the safe area, leaving space for
+  // the list button under it.
+  Rect _room(Size screen, EdgeInsets padding) {
+    final below = _showList ? QaFloatingButton.listGap + QaFloatingButton.listTarget.height : 0.0;
+    return Rect.fromLTRB(
       padding.left + QaFloatingButton.inset,
-      screen.width - padding.right - QaFloatingButton.inset - QaFloatingButton.size,
-    ),
-    math.max(
       padding.top + QaFloatingButton.inset,
-      screen.height - padding.bottom - QaFloatingButton.inset - QaFloatingButton.size,
-    ),
-  );
+      math.max(
+        padding.left + QaFloatingButton.inset,
+        screen.width - padding.right - QaFloatingButton.inset - QaFloatingButton.size,
+      ),
+      math.max(
+        padding.top + QaFloatingButton.inset,
+        screen.height - padding.bottom - QaFloatingButton.inset - QaFloatingButton.size - below,
+      ),
+    );
+  }
 
   Offset _restingOffset(Rect room, TextDirection direction) {
     final atRight = _dock.atEnd == (direction == TextDirection.ltr);
@@ -214,43 +228,124 @@ class _QaFloatingButtonState extends State<QaFloatingButton> with SingleTickerPr
             Positioned(
               left: at.dx - grow,
               top: at.dy - grow,
-              child: Semantics(
-                button: true,
-                label: strings.captureThisScreen(widget.count),
-                onTap: widget.onCapture,
-                onLongPress: widget.onOpenCaptures,
-                customSemanticsActions: {
-                  CustomSemanticsAction(label: strings.moveToOtherSide): _moveToOtherSide,
-                  CustomSemanticsAction(label: strings.openCaptures): widget.onOpenCaptures,
-                },
-                child: ExcludeSemantics(
-                  child: FocusableActionDetector(
-                    onShowFocusHighlight: (v) => setState(() => _focused = v),
-                    actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onCapture())},
-                    mouseCursor: SystemMouseCursors.click,
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (e) => _onDown(e, resting),
-                      onPointerMove: (e) => _onMove(e, room),
-                      onPointerUp: (_) => _onUp(room, direction, cancelled: false),
-                      onPointerCancel: (_) => _onUp(room, direction, cancelled: true),
-                      child: _FabBody(
-                        size: size,
-                        lifted: lifted,
-                        pressed: _pressed,
-                        focused: _focused,
-                        busy: widget.busy,
-                        count: widget.count,
-                        colors: colors,
-                      ),
-                    ),
-                  ),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _captureButton(strings, colors, room, direction, resting, size, lifted),
+                  if (_showList) ...[
+                    const SizedBox(height: QaFloatingButton.listGap),
+                    _ListButton(count: widget.count, onTap: widget.onOpenCaptures, colors: colors),
+                  ],
+                ],
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _captureButton(
+    QaStrings strings,
+    QaColors colors,
+    Rect room,
+    TextDirection direction,
+    Offset resting,
+    double size,
+    bool lifted,
+  ) => Semantics(
+    button: true,
+    label: strings.captureThisScreen(widget.count),
+    onTap: widget.onCapture,
+    onLongPress: widget.onOpenCaptures,
+    customSemanticsActions: {
+      CustomSemanticsAction(label: strings.moveToOtherSide): _moveToOtherSide,
+      CustomSemanticsAction(label: strings.openCaptures): widget.onOpenCaptures,
+    },
+    child: ExcludeSemantics(
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onCapture())},
+        mouseCursor: SystemMouseCursors.click,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _onDown(e, resting),
+          onPointerMove: (e) => _onMove(e, room),
+          onPointerUp: (_) => _onUp(room, direction, cancelled: false),
+          onPointerCancel: (_) => _onUp(room, direction, cancelled: true),
+          child: _FabBody(
+            size: size,
+            lifted: lifted,
+            pressed: _pressed,
+            focused: _focused,
+            busy: widget.busy,
+            colors: colors,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// "≡ 3" under the capture button: opens the captures list.
+class _ListButton extends StatelessWidget {
+  const _ListButton({required this.count, required this.onTap, required this.colors});
+
+  final int count;
+  final VoidCallback onTap;
+  final QaColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = QaStrings.of(context);
+    const pill = StadiumBorder();
+    return Semantics(
+      button: true,
+      label: strings.openCapturesWithCount(count),
+      onTap: onTap,
+      // No tooltip: this layer sits above the app, outside any Overlay. The
+      // label above names it for screen readers.
+      child: ExcludeSemantics(
+        // The whole 56×48 area is the tap target; the pill drawn in it is
+        // smaller so it reads as part of the capture button.
+        child: GestureDetector(
+          key: QaFloatingButton.listButtonKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.fromSize(
+            size: QaFloatingButton.listTarget,
+            child: Center(
+              child: Material(
+                color: colors.card,
+                shape: pill.copyWith(side: BorderSide(color: colors.control, width: 1.5)),
+                elevation: 3,
+                shadowColor: const Color(0x4D000000),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  customBorder: pill,
+                  onTap: onTap,
+                  child: SizedBox(
+                    width: QaFloatingButton.listTarget.width,
+                    height: 36,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.format_list_bulleted, size: 18, color: colors.text),
+                        const SizedBox(width: 4),
+                        Text(
+                          count > 99 ? '99+' : '$count',
+                          style: Theme.of(context).textTheme.labelLarge!
+                              .copyWith(color: colors.text, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -262,7 +357,6 @@ class _FabBody extends StatelessWidget {
     required this.pressed,
     required this.focused,
     required this.busy,
-    required this.count,
     required this.colors,
   });
 
@@ -271,7 +365,6 @@ class _FabBody extends StatelessWidget {
   final bool pressed;
   final bool focused;
   final bool busy;
-  final int count;
   final QaColors colors;
 
   @override
@@ -307,26 +400,6 @@ class _FabBody extends StatelessWidget {
               width: size + 8,
               height: size + 8,
               child: CircularProgressIndicator(strokeWidth: 3, color: colors.accent),
-            ),
-          if (count > 0)
-            PositionedDirectional(
-              top: -6,
-              end: -6,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.blockerFill,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: colors.surface, width: 2),
-                ),
-                child: Text(
-                  count > 99 ? '99+' : '$count',
-                  style: Theme.of(context).textTheme.labelMedium!
-                      .copyWith(color: colors.onBlocker, fontWeight: FontWeight.w700),
-                ),
-              ),
             ),
         ],
       ),
