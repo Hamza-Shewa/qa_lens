@@ -22,6 +22,10 @@ class QaHttpOverrides extends HttpOverrides {
     final inner = prior == null
         ? super.createHttpClient(context)
         : HttpOverrides.runWithHttpOverrides(() => prior.createHttpClient(context), prior);
+    // An app override that delegates to the overrides installed before it
+    // can hand back a client an earlier QaHttpOverrides already wraps.
+    // Wrapping it again would record every request twice.
+    if (inner is RecordingHttpClient && identical(inner.log, log)) return inner;
     return RecordingHttpClient(inner, log);
   }
 

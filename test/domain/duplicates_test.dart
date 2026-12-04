@@ -4,13 +4,15 @@ import 'package:qa_lens/src/domain/duplicates.dart';
 
 final t0 = DateTime.utc(2026, 12, 4, 10);
 
-CapturedCall call(int id, int ms, {String method = 'GET', String path = '/ads', String? body}) => CapturedCall(
-  id: id,
-  method: method,
-  uri: Uri.parse('https://qa.example.com$path'),
-  startedAt: t0.add(Duration(milliseconds: ms)),
-  requestBody: body,
-);
+CapturedCall call(int id, int ms, {String method = 'GET', String path = '/ads', String? body, String? fingerprint}) =>
+    CapturedCall(
+      id: id,
+      method: method,
+      uri: Uri.parse('https://qa.example.com$path'),
+      startedAt: t0.add(Duration(milliseconds: ms)),
+      requestBody: body,
+      requestFingerprint: fingerprint,
+    );
 
 void main() {
   test('the same call twice within the window: the second is a possible duplicate', () {
@@ -84,5 +86,33 @@ void main() {
     );
     expect(capture.possibleDuplicates, 2);
     expect(Capture.fromJson(capture.toJson()).calls.map((c) => c.duplicateOf), [null, 1, 1]);
+  });
+
+  group('finding 10: the raw-call fingerprint', () {
+    test('calls that look the same once masked but have different fingerprints are not flagged', () {
+      final result = markDuplicates([
+        call(1, 0, path: '/ads?phone=***', fingerprint: 'a'),
+        call(2, 100, path: '/ads?phone=***', fingerprint: 'b'),
+      ]);
+      expect(result.where((c) => c.possibleDuplicate), isEmpty);
+      expect(result.map((c) => c.duplicateRun), [1, 1]);
+    });
+
+    test('calls with the same fingerprint are flagged and keep the fingerprint', () {
+      final result = markDuplicates([call(1, 0, fingerprint: 'a'), call(2, 100, fingerprint: 'a')]);
+      expect(result.map((c) => c.duplicateOf), [null, 1]);
+      expect(result.map((c) => c.requestFingerprint), ['a', 'a']);
+    });
+
+    test('without a fingerprint (captures saved before it existed) the shown values are compared', () {
+      final result = markDuplicates([call(1, 0), call(2, 100), call(3, 200, body: 'x')]);
+      expect(result.map((c) => c.duplicateOf), [null, 1, null]);
+    });
+
+    test('the fingerprint is not saved in the JSON', () {
+      final json = call(1, 0, fingerprint: 'abc').toJson();
+      expect(json.keys, isNot(contains('requestFingerprint')));
+      expect(CapturedCall.fromJson(json).requestFingerprint, isNull);
+    });
   });
 }

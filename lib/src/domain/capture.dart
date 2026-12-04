@@ -53,6 +53,7 @@ class CapturedCall {
     this.duplicateOf,
     this.duplicateRun = 1,
     this.masked = 0,
+    this.requestFingerprint,
   });
 
   final int id;
@@ -85,6 +86,13 @@ class CapturedCall {
   /// How many header, query and body values redaction replaced with `***`.
   final int masked;
 
+  /// A hash of the raw, unmasked method, URL and whole request body, taken
+  /// when the call was recorded, so `markDuplicates` can tell apart calls
+  /// that only look the same once masked (`?phone=111` and `?phone=222`).
+  /// Only the hash is kept, with a salt that changes on every app start.
+  /// Kept in memory only: not in [toJson], so null for saved captures.
+  final String? requestFingerprint;
+
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
 
@@ -105,6 +113,7 @@ class CapturedCall {
     duplicateOf: of,
     duplicateRun: run,
     masked: masked,
+    requestFingerprint: requestFingerprint,
   );
 
   /// True when the call had not finished when the screen was captured.
