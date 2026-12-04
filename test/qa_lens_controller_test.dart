@@ -1,0 +1,201 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qa_lens/src/data/memory_capture_repository.dart';
+import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/network/call_record.dart';
+import 'package:qa_lens/src/qa_lens_config.dart';
+import 'package:qa_lens/src/qa_lens_controller.dart';
+import 'package:qa_lens/src/services/error_collector.dart';
+import 'package:qa_lens/src/services/route_resolver.dart';
+
+class _Route extends PageRouteBuilder<void> {
+  _Route() : super(pageBuilder: (_, _, _) => const SizedBox());
+}
+
+void main() {
+  final t0 = DateTime(2026, 12, 4, 14, 38, 12);
+  late _Route home;
+  late _Route ad;
+  late Object? current;
+  late DateTime now;
+  late CallLog log;
+  late ErrorCollector errors;
+  late MemoryCaptureRepository repository;
+  final png = Uint8List.fromList([137, 80, 78, 71]);
+
+  QaLensController controller({QaLensConfig config = const QaLensConfig()}) => QaLensController(
+    repository: repository,
+    config: config,
+    route: () => RouteSnapshot(const RouteInfo(path: '/home/ads/ad'), current as Route<Object?>?),
+    calls: log,
+    errors: errors,
+    screenshot: () async => png,
+    clock: () => now,
+  );
+
+  setUp(() {
+    home = _Route();
+    ad = _Route();
+    current = home;
+    now = t0;
+    log = CallLog()..currentRoute = () => current;
+    errors = ErrorCollector(currentRoute: () => current, locate: (_, {projectPackages}) => null);
+    repository = MemoryCaptureRepository();
+  });
+
+  group('draft', () {
+    test('takes only the calls made on the current screen', () async {
+      log.start('GET', Uri.parse('https://qa/home'));
+      current = ad;
+      log.start('GET', Uri.parse('https://qa/ads/1'));
+
+      final draft = await controller().draft();
+
+      expect(draft.calls.map((c) => c.uri.path), ['/ads/1']);
+      expect(draft.route.path, '/home/ads/ad');
+      expect(draft.screenshotPng, png);
+    });
+
+    test('masks secrets by default and keeps them with redact: false', () async {
+      log.start('POST', Uri.parse('https://qa/login')).requestHeaders = {'Authorization': 'Bearer abc'};
+
+      final masked = await controller().draft();
+      final open = await controller(config: const QaLensConfig(redact: false)).draft();
+
+      expect(masked.calls.single.requestHeaders['Authorization'], '***');
+      expect(masked.calls.single.masked, 1);
+      expect(masked.environment.redacted, isTrue);
+      expect(open.calls.single.requestHeaders['Authorization'], 'Bearer abc');
+      expect(open.environment.redacted, isFalse);
+    });
+
+    test('image downloads are counted but not listed, unless asked for', () async {
+      log
+        ..start('GET', Uri.parse('https://qa/logo.png'))
+        ..start('GET', Uri.parse('https://qa/ads'));
+
+      final draft = await controller().draft();
+      final withImages = await controller(config: const QaLensConfig(captureImageRequests: true)).draft();
+
+      expect(draft.calls.map((c) => c.uri.path), ['/ads']);
+      expect(draft.hiddenImageCalls, 1);
+      expect(withImages.calls, hasLength(2));
+      expect(withImages.hiddenImageCalls, 0);
+    });
+
+    test('back-to-back identical calls are flagged as possible duplicates', () async {
+      log
+        ..start('GET', Uri.parse('https://qa/ads'))
+        ..start('GET', Uri.parse('https://qa/ads'));
+
+      final draft = await controller().draft();
+
+      expect(draft.calls.map((c) => c.possibleDuplicate), [false, true]);
+    });
+
+    test('layout issues and errors come from the current screen only', () async {
+      errors.recordError(StateError('on home'), null);
+      current = ad;
+      errors
+        ..recordError(StateError('on ad'), null)
+        ..recordFlutterError(
+          FlutterErrorDetails(
+            exception: FlutterError('A RenderFlex overflowed by 12 pixels on the right.'),
+            library: 'rendering library',
+          ),
+        );
+
+      final draft = await controller().draft();
+
+      expect(draft.errors.map((e) => e.message), ['Bad state: on ad']);
+      expect(draft.layoutIssues.single.kind, LayoutIssueKind.overflow);
+    });
+
+    test('before the first route there is nothing to collect', () async {
+      current = null;
+      log.start('GET', Uri.parse('https://qa/early'));
+
+      final draft = await controller().draft();
+
+      expect(draft.calls, isEmpty);
+      expect(draft.errors, isEmpty);
+    });
+  });
+
+  group('saving', () {
+    test('a capture is not a blocker unless chosen, and a blank note is no note', () async {
+      final c = controller();
+      final saved = await c.save(await c.draft(), note: '   ');
+
+      expect(saved!.blocker, isFalse);
+      expect(saved.note, isNull);
+      expect(saved.hasScreenshot, isTrue);
+      expect(await repository.screenshot(saved.id), png);
+    });
+
+    test('the note is trimmed and the newest capture comes first', () async {
+      final c = controller();
+      final first = await c.save(await c.draft());
+      now = t0.add(const Duration(minutes: 1));
+      final second = await c.save(await c.draft(), note: '  Price shows 0  ', blocker: true);
+
+      expect(c.captures.map((x) => x.id), [second!.id, first!.id]);
+      expect(second.note, 'Price shows 0');
+      expect(second.blocker, isTrue);
+      expect((await repository.loadAll()).map((x) => x.id), [second.id, first.id]);
+    });
+
+    test('saved captures are read back on load', () async {
+      final c = controller();
+      await c.save(await c.draft(), note: 'kept');
+
+      final reopened = controller();
+      expect(reopened.loaded, isFalse);
+      await reopened.load();
+
+      expect(reopened.loaded, isTrue);
+      expect(reopened.captures.single.note, 'kept');
+    });
+
+    test('delete can be undone, screenshot included', () async {
+      final c = controller();
+      final saved = (await c.save(await c.draft()))!;
+      var notified = 0;
+      c.addListener(() => notified++);
+
+      await c.delete(saved);
+      expect(c.captures, isEmpty);
+      expect(await repository.screenshot(saved.id), isNull);
+
+      await c.undoDelete();
+      expect(c.captures.single.id, saved.id);
+      expect(await repository.screenshot(saved.id), png);
+      expect(notified, 2);
+    });
+
+    test('clear removes everything and nothing is left to undo', () async {
+      final c = controller();
+      final saved = (await c.save(await c.draft()))!;
+      await c.delete(saved);
+      await c.save(await c.draft());
+
+      await c.clear();
+      await c.undoDelete();
+
+      expect(c.captures, isEmpty);
+      expect(await repository.loadAll(), isEmpty);
+    });
+  });
+
+  test('a disabled controller ignores every action', () async {
+    final c = QaLensController.disabled();
+    final draft = await c.draft();
+
+    expect(await c.save(draft), isNull);
+    await c.load();
+    await c.capture();
+    expect(c.captures, isEmpty);
+    expect(c.enabled, isFalse);
+  });
+}

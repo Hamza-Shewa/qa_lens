@@ -1,0 +1,212 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:tidy_log/tidy_log.dart';
+
+import 'domain/capture.dart';
+import 'data/memory_capture_repository.dart';
+import 'domain/capture_repository.dart';
+import 'domain/duplicates.dart';
+import 'network/call_record.dart';
+import 'network/redactor.dart';
+import 'qa_lens_config.dart';
+import 'services/error_collector.dart';
+import 'services/route_resolver.dart';
+
+/// What a capture holds before the tester saves it: everything but the note
+/// and the blocker flag.
+@immutable
+class CaptureDraft {
+  const CaptureDraft({
+    required this.id,
+    required this.createdAt,
+    required this.route,
+    required this.environment,
+    this.calls = const [],
+    this.hiddenImageCalls = 0,
+    this.layoutIssues = const [],
+    this.errors = const [],
+    this.screenshotPng,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final RouteInfo route;
+  final CaptureEnvironment environment;
+  final List<CapturedCall> calls;
+  final int hiddenImageCalls;
+  final List<LayoutIssue> layoutIssues;
+  final List<CapturedError> errors;
+  final Uint8List? screenshotPng;
+
+  Capture toCapture({String? note, bool blocker = false}) {
+    final trimmed = note?.trim();
+    return Capture(
+      id: id,
+      createdAt: createdAt,
+      route: route,
+      environment: environment,
+      note: trimmed == null || trimmed.isEmpty ? null : trimmed,
+      blocker: blocker,
+      calls: calls,
+      hiddenImageCalls: hiddenImageCalls,
+      layoutIssues: layoutIssues,
+      errors: errors,
+      hasScreenshot: screenshotPng != null,
+    );
+  }
+}
+
+/// The screens qa_lens opens. Set by the QaLens overlay.
+abstract interface class QaLensUi {
+  Future<void> capture();
+  Future<void> openCaptures();
+}
+
+/// Captures screens and keeps the saved captures.
+///
+/// Get it with `QaLens.of(context)` to start a capture or open the list from
+/// your own button, shake handler or debug menu. When QaLens is disabled the
+/// controller does nothing.
+class QaLensController extends ChangeNotifier {
+  QaLensController({
+    required this._repository,
+    required this.config,
+    required this._route,
+    this._calls,
+    this._errors,
+    Future<Uint8List?> Function()? screenshot,
+    this._networkCapture = true,
+    DateTime Function()? clock,
+  }) : _screenshot = screenshot ?? _noScreenshot,
+       _clock = clock ?? DateTime.now,
+       enabled = true;
+
+  /// A controller for a disabled QaLens: every action is ignored.
+  QaLensController.disabled()
+    : _repository = MemoryCaptureRepository(),
+      config = const QaLensConfig(),
+      _route = (() => RouteSnapshot.empty),
+      _calls = null,
+      _errors = null,
+      _screenshot = _noScreenshot,
+      _networkCapture = false,
+      _clock = DateTime.now,
+      enabled = false;
+
+  final CaptureRepository _repository;
+  final QaLensConfig config;
+  final RouteSnapshot Function() _route;
+  final CallLog? _calls;
+  final ErrorCollector? _errors;
+  final Future<Uint8List?> Function() _screenshot;
+  final bool _networkCapture;
+  final DateTime Function() _clock;
+
+  /// False when QaLens is turned off for this build.
+  final bool enabled;
+
+  QaLensUi? _ui;
+  List<Capture> _captures = const [];
+  bool _loaded = false;
+  int _seq = 0;
+  ({Capture capture, Uint8List? png})? _lastDeleted;
+
+  /// Saved captures, newest first.
+  List<Capture> get captures => _captures;
+
+  /// True once the saved captures have been read.
+  bool get loaded => _loaded;
+
+  /// Captures the current screen: takes the screenshot, then asks the tester
+  /// for a note and the blocker flag.
+  Future<void> capture() async => _ui?.capture();
+
+  /// Opens the list of saved captures.
+  Future<void> openCaptures() async => _ui?.openCaptures();
+
+  /// Connects the screens that [capture] and [openCaptures] open.
+  void attach(QaLensUi? ui) => _ui = ui;
+
+  Future<void> load() async {
+    if (!enabled) return;
+    try {
+      _captures = await _repository.loadAll();
+    } on Object catch (error, stack) {
+      TidyLog.e('Could not read saved captures', tag: 'qa_lens', error: error, stackTrace: stack);
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  /// Collects what is on screen right now. Nothing is saved yet.
+  Future<CaptureDraft> draft() async {
+    final createdAt = _clock();
+    final snapshot = _route();
+    final current = snapshot.current;
+    final records = current == null ? const <CallRecord>[] : _calls?.callsOn(current) ?? const <CallRecord>[];
+    final shown = config.captureImageRequests ? records : records.where((r) => !r.isImage).toList();
+    final redactor = config.redact ? const Redactor() : Redactor.none;
+    final calls = markDuplicates([for (final r in shown) r.snapshot(redactor)], window: config.duplicateWindow);
+    final screenshot = await _screenshot();
+    return CaptureDraft(
+      id: '${createdAt.microsecondsSinceEpoch}-${_seq++}',
+      createdAt: createdAt,
+      route: snapshot.info,
+      environment: CaptureEnvironment(
+        buildMode: CaptureEnvironment.current().buildMode,
+        layoutChecks: kDebugMode,
+        networkCapture: _networkCapture,
+        redacted: config.redact,
+      ),
+      calls: calls,
+      hiddenImageCalls: records.length - shown.length,
+      layoutIssues: current == null ? const [] : _errors?.layoutIssuesOn(current) ?? const [],
+      errors: current == null ? const [] : _errors?.errorsOn(current) ?? const [],
+      screenshotPng: screenshot,
+    );
+  }
+
+  Future<Capture?> save(CaptureDraft draft, {String? note, bool blocker = false}) async {
+    if (!enabled) return null;
+    final capture = draft.toCapture(note: note, blocker: blocker);
+    await _repository.save(capture, screenshotPng: draft.screenshotPng);
+    _captures = [capture, ..._captures.where((c) => c.id != capture.id)];
+    notifyListeners();
+    return capture;
+  }
+
+  Future<Uint8List?> screenshotOf(String captureId) => _repository.screenshot(captureId);
+
+  /// Deletes [capture]; [undoDelete] brings back the last one deleted.
+  Future<void> delete(Capture capture) async {
+    if (!enabled) return;
+    final png = capture.hasScreenshot ? await _repository.screenshot(capture.id) : null;
+    await _repository.delete(capture.id);
+    _lastDeleted = (capture: capture, png: png);
+    _captures = [
+      for (final c in _captures)
+        if (c.id != capture.id) c,
+    ];
+    notifyListeners();
+  }
+
+  Future<void> undoDelete() async {
+    final deleted = _lastDeleted;
+    if (deleted == null) return;
+    _lastDeleted = null;
+    await _repository.save(deleted.capture, screenshotPng: deleted.png);
+    _captures = [..._captures, deleted.capture]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    notifyListeners();
+  }
+
+  Future<void> clear() async {
+    if (!enabled) return;
+    await _repository.clear();
+    _lastDeleted = null;
+    _captures = const [];
+    notifyListeners();
+  }
+
+  static Future<Uint8List?> _noScreenshot() async => null;
+}
