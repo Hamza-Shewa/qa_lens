@@ -6,8 +6,10 @@ import 'package:tidy_log/tidy_log.dart';
 import '../domain/capture.dart';
 
 /// Finds where in the app's code the widget behind an error was created.
-typedef WidgetLocator =
-    ({String location, String widget})? Function(FlutterErrorDetails details, {List<String>? projectPackages});
+typedef WidgetLocator = ({String location, String widget})? Function(
+  FlutterErrorDetails details, {
+  List<String>? projectPackages,
+});
 
 /// Collects build, layout and paint errors (overflows above all) and
 /// uncaught errors, each against the screen it happened on.
@@ -17,14 +19,12 @@ typedef WidgetLocator =
 /// every error on to them.
 class ErrorCollector {
   ErrorCollector({
-    required Object? Function() currentRoute,
-    WidgetLocator locate = TidyLog.locate,
+    required this._currentRoute,
+    this._locate = TidyLog.locate,
     this.projectPackages,
     this.maxEntries = 200,
     DateTime Function()? clock,
-  }) : _currentRoute = currentRoute,
-       _locate = locate,
-       _clock = clock ?? DateTime.now;
+  }) : _clock = clock ?? DateTime.now;
 
   final Object? Function() _currentRoute;
   final WidgetLocator _locate;

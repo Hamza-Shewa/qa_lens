@@ -1,5 +1,5 @@
 name: qa_lens
-description: "One wrapper widget for QA builds: capture the screen, its full route, its HTTP calls and its overflow errors, add a note, and share everything as a clean PDF report."
+description: "One wrapper widget for QA builds: capture the screen, its full route, its HTTP calls and its overflow errors, add a note, and share everything as a PDF or HTML report."
 version: 0.1.0
 # Remove once tidy_log 0.3.0 is on pub.dev and the path dependency below is gone.
 publish_to: none
@@ -12,13 +12,18 @@ topics:
   - http
 
 environment:
-  sdk: ^3.8.0
-  flutter: ">=3.32.0"
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  device_info_plus: ^13.3.0
+  material_ui: ^1.11.1
+  package_info_plus: ^10.2.2
   path_provider: ^2.1.6
+  pdf: ^3.13.1
+  share_plus: ^13.3.1
   # Switch to ^0.3.0 once tidy_log 0.3.0 (public TidyLog.locate) is on pub.dev.
   tidy_log:
     path: ../tidy_log
@@ -29,3 +34,26 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   dio: ^5.9.0
   http: ^1.5.0
+
+flutter:
+  # Bundled so the host app's fonts never leak into qa_lens screens or the
+  # reports. All three are under the SIL Open Font License (assets/fonts/OFL-*).
+  fonts:
+    - family: IBMPlexSans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
+          weight: 600
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+  # The PDF and HTML builders read the same files to embed them.
+  assets:
+    - assets/fonts/
