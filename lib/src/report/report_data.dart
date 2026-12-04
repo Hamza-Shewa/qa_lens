@@ -49,10 +49,14 @@ class ReportInfo {
 /// One capture and its screenshot, ready to print.
 @immutable
 class ReportEntry {
-  const ReportEntry(this.capture, [this.screenshotPng]);
+  const ReportEntry(this.capture, [this.screenshotPng, this.image]);
 
   final Capture capture;
   final Uint8List? screenshotPng;
+
+  /// The screenshot already encoded for the HTML report. Used instead of
+  /// [screenshotPng] when set.
+  final ({Uint8List bytes, String mime, int width, int height})? image;
 }
 
 /// Totals for the cover.

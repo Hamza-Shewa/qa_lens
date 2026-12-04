@@ -42,7 +42,7 @@ class HtmlReport {
   Future<String> html(ReportInfo info, Iterable<ReportEntry> entries) async {
     final ordered = reportOrder(entries);
     final shots = <EncodedImage?>[
-      for (final e in ordered) e.screenshotPng == null ? null : await _encode(e.screenshotPng!),
+      for (final e in ordered) e.image ?? (e.screenshotPng == null ? null : await _encode(e.screenshotPng!)),
     ];
     final stats = ReportStats.of(ordered.map((e) => e.capture));
     final s = strings;

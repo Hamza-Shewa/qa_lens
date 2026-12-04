@@ -38,7 +38,7 @@ class PdfReport {
   static const screenshotWidth = 130.0;
 
   /// About 2.8 pixels per point: sharp in print, small in size.
-  static const _screenshotPixels = 360;
+  static const screenshotPixels = 360;
 
   static const _margin = 48.0;
   static const _colors = QaColors.light;
@@ -56,7 +56,7 @@ class PdfReport {
     final ordered = reportOrder(entries);
     final images = <pw.ImageProvider?>[
       for (final e in ordered)
-        e.screenshotPng == null ? null : pw.MemoryImage(await _shrink(e.screenshotPng!, _screenshotPixels)),
+        e.screenshotPng == null ? null : pw.MemoryImage(await _shrink(e.screenshotPng!, screenshotPixels)),
     ];
 
     // Pass 1 finds the page each capture starts on; the cover's contents

@@ -137,6 +137,12 @@ abstract class QaStrings {
   String get reportFailed;
   String reportFailedFor(String format);
   String get reportFailedHint;
+
+  /// For any failure other than a full device.
+  String get reportFailedOtherHint;
+
+  /// The same, when only one report type is offered.
+  String get reportFailedRetryHint;
   String get tryAgain;
 
   // Report documents (PDF and HTML)
@@ -445,6 +451,11 @@ class QaStringsEn extends QaStrings {
   String reportFailedFor(String format) => "Couldn't create the $format report";
   @override
   String get reportFailedHint => 'The device may be low on storage. Free some space and try again.';
+  @override
+  String get reportFailedOtherHint => 'Something went wrong while building it. Try again, or try the other format.';
+
+  @override
+  String get reportFailedRetryHint => 'Something went wrong while building it. Try again.';
   @override
   String get tryAgain => 'Try again';
 
@@ -820,6 +831,11 @@ class QaStringsAr extends QaStrings {
   String reportFailedFor(String format) => 'تعذّر إنشاء تقرير $format';
   @override
   String get reportFailedHint => 'قد تكون مساحة التخزين ممتلئة. أفرغ بعض المساحة ثم أعد المحاولة.';
+  @override
+  String get reportFailedOtherHint => 'حدث خطأ أثناء إنشائه. أعد المحاولة أو جرّب الصيغة الأخرى.';
+
+  @override
+  String get reportFailedRetryHint => 'حدث خطأ أثناء إنشائه. أعد المحاولة.';
   @override
   String get tryAgain => 'إعادة المحاولة';
 

@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tidy_log/tidy_log.dart';
 
 import '../qa_lens_controller.dart';
+import '../report/report_service.dart';
 import 'capture_sheet.dart';
 import 'captures_page.dart';
 import 'floating_button.dart';
 import 'l10n/qa_strings.dart';
+import 'report_button.dart';
 import 'theme/qa_colors.dart';
 import 'theme/qa_lens_theme.dart';
 
@@ -148,7 +150,10 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     await _push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: CapturesPage.routeName),
-        builder: (_) => CapturesPage(controller: widget.controller),
+        builder: (_) => CapturesPage(
+          controller: widget.controller,
+          reportButton: ReportButton(service: ReportService(controller: widget.controller)),
+        ),
       ),
     );
   }
