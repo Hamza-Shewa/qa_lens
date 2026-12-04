@@ -178,6 +178,44 @@ abstract class QaStrings {
   String pageOf(int page, int total);
   String get noCalls;
 
+  // HTML report
+  String get skipToContents;
+  String get filters;
+  String get blockersOnly;
+  String get failedOnly;
+  String get duplicatesOnly;
+
+  /// `{n}` and `{t}` are filled in by the report's script.
+  String get showingTemplate;
+  String showing(int n, int total) => showingTemplate.replaceFirst('{n}', '$n').replaceFirst('{t}', '$total');
+  String get expandAll;
+  String get collapseAll;
+  String get print;
+  String get theme;
+  String get themeAuto;
+  String get themeLight;
+  String get themeDark;
+  String get noMatches;
+  String get openScreenshot;
+  String get request;
+  String get response;
+  String get none;
+  String get copyWord;
+  String get requestHeadersTitle;
+  String get queryParametersTitle;
+  String get responseHeadersTitle;
+  String maskedValues(int n);
+  String duplicateHint(Duration after);
+  String get noLayoutIssues;
+  String get noErrors;
+  String get backToContents;
+  String get copiedToClipboard;
+  String get copyFailed;
+  String get showLess;
+
+  /// `0.31 s`: two decimals, since repeats come fractions of a second apart.
+  String secondsText(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(2)} s';
+
   /// `4 Dec 2026, 14:40 (UTC+2)`
   String generatedAt(DateTime t) {
     final offset = t.timeZoneOffset;
@@ -338,7 +376,7 @@ class QaStringsEn extends QaStrings {
   @override
   String get noQueryParameters => 'No query parameters';
   @override
-  String copy(String part) => 'Copy ${part.toLowerCase()}';
+  String copy(String part) => 'Copy ${part == part.toUpperCase() ? part : part.toLowerCase()}';
   @override
   String get copied => 'Copied';
   @override
@@ -485,6 +523,67 @@ class QaStringsEn extends QaStrings {
   String pageOf(int page, int total) => 'Page $page of $total';
   @override
   String get noCalls => 'No HTTP calls on this screen.';
+  @override
+  String get skipToContents => 'Skip to contents';
+  @override
+  String get filters => 'Filters';
+  @override
+  String get blockersOnly => 'Blockers only';
+  @override
+  String get failedOnly => 'Failed calls only';
+  @override
+  String get duplicatesOnly => 'Duplicates only';
+  @override
+  String get showingTemplate => 'Showing {n} of {t} captures';
+  @override
+  String get expandAll => 'Expand all requests';
+  @override
+  String get collapseAll => 'Collapse all requests';
+  @override
+  String get print => 'Print';
+  @override
+  String get theme => 'Theme';
+  @override
+  String get themeAuto => 'Auto';
+  @override
+  String get themeLight => 'Light';
+  @override
+  String get themeDark => 'Dark';
+  @override
+  String get noMatches => 'No captures match these filters.';
+  @override
+  String get openScreenshot => 'Open screenshot full size';
+  @override
+  String get request => 'Request';
+  @override
+  String get response => 'Response';
+  @override
+  String get none => 'None';
+  @override
+  String get copyWord => 'Copy';
+  @override
+  String get requestHeadersTitle => 'Request headers';
+  @override
+  String get queryParametersTitle => 'Query parameters';
+  @override
+  String get responseHeadersTitle => 'Response headers';
+  @override
+  String maskedValues(int n) => '${_n(n, 'value', 'values')} masked as ***';
+  @override
+  String duplicateHint(Duration after) =>
+      'Same method, URL and body as the previous call, ${secondsText(after)} later.';
+  @override
+  String get noLayoutIssues => 'No layout issues.';
+  @override
+  String get noErrors => 'No uncaught errors.';
+  @override
+  String get backToContents => 'Back to contents';
+  @override
+  String get copiedToClipboard => 'Copied to the clipboard';
+  @override
+  String get copyFailed => "Couldn't copy. Select the text and copy it by hand.";
+  @override
+  String get showLess => 'Show fewer lines';
   @override
   String get listComma => ',';
 }
@@ -799,6 +898,66 @@ class QaStringsAr extends QaStrings {
   String pageOf(int page, int total) => 'صفحة $page من $total';
   @override
   String get noCalls => 'لا توجد طلبات HTTP في هذه الشاشة.';
+  @override
+  String get skipToContents => 'الانتقال إلى المحتويات';
+  @override
+  String get filters => 'التصفية';
+  @override
+  String get blockersOnly => 'العوائق فقط';
+  @override
+  String get failedOnly => 'الطلبات الفاشلة فقط';
+  @override
+  String get duplicatesOnly => 'التكرارات فقط';
+  @override
+  String get showingTemplate => 'عرض {n} من {t} لقطات';
+  @override
+  String get expandAll => 'توسيع كل الطلبات';
+  @override
+  String get collapseAll => 'طي كل الطلبات';
+  @override
+  String get print => 'طباعة';
+  @override
+  String get theme => 'المظهر';
+  @override
+  String get themeAuto => 'تلقائي';
+  @override
+  String get themeLight => 'فاتح';
+  @override
+  String get themeDark => 'داكن';
+  @override
+  String get noMatches => 'لا توجد لقطات تطابق عوامل التصفية.';
+  @override
+  String get openScreenshot => 'فتح لقطة الشاشة بالحجم الكامل';
+  @override
+  String get request => 'الطلب';
+  @override
+  String get response => 'الاستجابة';
+  @override
+  String get none => 'لا يوجد';
+  @override
+  String get copyWord => 'نسخ';
+  @override
+  String get requestHeadersTitle => 'ترويسات الطلب';
+  @override
+  String get queryParametersTitle => 'معاملات الاستعلام';
+  @override
+  String get responseHeadersTitle => 'ترويسات الاستجابة';
+  @override
+  String maskedValues(int n) => '$n قيم مخفية كـ ***';
+  @override
+  String duplicateHint(Duration after) => 'نفس الطريقة والرابط والنص للطلب السابق، بعد ${secondsText(after)}.';
+  @override
+  String get noLayoutIssues => 'لا توجد مشكلات في التخطيط.';
+  @override
+  String get noErrors => 'لا توجد أخطاء غير معالجة.';
+  @override
+  String get backToContents => 'العودة إلى المحتويات';
+  @override
+  String get copiedToClipboard => 'تم النسخ إلى الحافظة';
+  @override
+  String get copyFailed => 'تعذّر النسخ. حدّد النص وانسخه يدويًا.';
+  @override
+  String get showLess => 'عرض أسطر أقل';
   @override
   String get listComma => '،';
 }

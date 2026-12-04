@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/report/html_report.dart';
+import 'package:qa_lens/src/report/report_data.dart';
+import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+
+final t = DateTime(2026, 12, 4, 14, 38, 11, 402);
+
+ReportInfo info({bool redacted = true}) => ReportInfo(
+  appName: 'Masrfi Plus',
+  version: '2.4.1 (118)',
+  buildMode: 'profile',
+  platform: 'Android 14 · Pixel 7',
+  generatedAt: DateTime(2026, 12, 4, 14, 40),
+  qaLensVersion: '0.1.0',
+  redacted: redacted,
+  duplicateWindow: const Duration(seconds: 1),
+);
+
+const env = CaptureEnvironment(buildMode: 'profile', layoutChecks: true, networkCapture: true);
+
+CapturedCall get(int id, {int ms = 0}) => CapturedCall(
+  id: id,
+  method: 'GET',
+  uri: Uri.parse('https://qa.example.com/api/ads/8812?lang=ar&include=seller'),
+  startedAt: t.add(Duration(milliseconds: ms)),
+  duration: const Duration(milliseconds: 142),
+  statusCode: 200,
+  requestHeaders: const {'Authorization': '***', 'Accept': 'application/json'},
+  responseBody: jsonEncode([for (var i = 0; i < 30; i++) i]),
+  masked: 1,
+);
+
+final failed = CapturedCall(
+  id: 9,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/ads/8812/view'),
+  startedAt: t,
+  duration: const Duration(milliseconds: 1200),
+  statusCode: 500,
+  requestBody: '{"token":"***"}',
+  responseBody: '</script><script>alert(1)</script>',
+);
+
+List<ReportEntry> entries() => [
+  ReportEntry(
+    Capture(
+      id: 'newer',
+      createdAt: DateTime(2026, 12, 4, 14, 40),
+      route: const RouteInfo(path: '/login/home'),
+      environment: env,
+      note: 'Looks <b>off</b>\nsecond line',
+    ),
+  ),
+  ReportEntry(
+    Capture(
+      id: 'blocker',
+      createdAt: DateTime(2026, 12, 4, 14, 38),
+      route: const RouteInfo(path: '/login/home/ads/ad'),
+      environment: env,
+      blocker: true,
+      calls: [get(1), get(2, ms: 310).markedDuplicate(of: 1, run: 2), failed],
+      layoutIssues: [
+        LayoutIssue(
+          kind: LayoutIssueKind.overflow,
+          message: 'RenderFlex overflowed by 24 px on the right.',
+          location: 'lib/features/ads/widgets/price_row.dart:42',
+          firstSeen: t,
+        ),
+      ],
+      errors: [CapturedError(message: 'Null check operator used on a null value', stack: '#0 main', time: t)],
+    ),
+    Uint8List.fromList([1, 2, 3]),
+  ),
+];
+
+Future<EncodedImage?> fakeEncode(Uint8List png) async =>
+    (bytes: Uint8List.fromList([9, 9, 9]), mime: 'image/png', width: 450, height: 975);
+
+Future<String> html({QaStrings strings = const QaStringsEn(), bool redacted = true}) =>
+    HtmlReport(strings: strings, encode: fakeEncode).html(info(redacted: redacted), entries());
+
+void main() {
+  test('one offline file: nothing is loaded from the network', () async {
+    final page = await html();
+
+    expect(page, startsWith('<!DOCTYPE html>\n<html lang="en" dir="ltr">'));
+    expect(page, isNot(contains(RegExp(r'''(src|href)=["']?(https?:)?//'''))));
+    expect(page, isNot(contains('<link')));
+    expect(page, contains('<style>'));
+    expect(page, contains('src="data:image/png;base64,CQkJ"'), reason: 'the screenshot is inlined');
+    expect(page, contains('<title>QA report · Masrfi Plus 2.4.1 (118) · 4 Dec 2026</title>'));
+  });
+
+  test('blockers come first, in the contents and in the sections', () async {
+    final page = await html();
+
+    expect(page, contains('<tr data-for="c1"><td>1</td><td><a href="#c1" dir="ltr">/login/home/ads/ad</a>'));
+    expect(page, contains('<tr data-for="c2"><td>2</td><td><a href="#c2" dir="ltr">/login/home</a>'));
+    expect(page, contains('<section class="capture" id="c1" data-blocker="1"'));
+    expect(page, contains('<section class="capture" id="c2" data-blocker="0"'));
+  });
+
+  test('call rows carry the classes the filters use, and every request is there in full', () async {
+    final page = await html();
+
+    expect('<li class="call">'.allMatches(page), hasLength(1));
+    expect(page, contains('<li class="call dup">'));
+    expect(page, contains('<li class="call failed">'));
+    expect(page, contains('aria-controls="c1-r2-d"'));
+    expect(
+      page,
+      contains(
+        '<code id="c1-r1-url" dir="ltr">GET https://qa.example.com/api/ads/8812?lang=ar&amp;include=seller</code>',
+      ),
+    );
+    expect(page, contains('lang: ar\ninclude: seller'), reason: 'query parameters');
+    expect(page, contains('Authorization: ***'));
+    expect(page, contains('1 value masked as ***'));
+    expect(page, contains('Possible duplicate ×2'));
+    expect(page, contains('Same method, URL and body as the previous call, 0.31 s later.'));
+    expect(page, contains('<bdi dir="ltr">14:38:11.402</bdi>'));
+  });
+
+  test('bodies past 20 lines are shortened with "Show all n lines"', () async {
+    final page = await html();
+
+    // 30 numbers pretty-printed are 32 lines.
+    expect(page, contains('class="clamp"'));
+    expect(page, contains('data-label="Show all 32 lines"'));
+  });
+
+  test('text from the app is escaped, so a body cannot break the page', () async {
+    final page = await html();
+
+    expect(page, contains('Looks &lt;b&gt;off&lt;/b&gt;<br>second line'));
+    expect(page, contains('&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;'));
+    expect('<script'.allMatches(page), hasLength(2), reason: 'only the i18n block and the report script');
+  });
+
+  test('layout issues and errors are listed with where they happened', () async {
+    final page = await html();
+
+    expect(page, contains('<code class="loc" dir="ltr">lib/features/ads/widgets/price_row.dart:42</code>'));
+    expect(page, contains('Null check operator used on a null value'));
+    expect(page, contains('No layout issues.'), reason: 'the capture without any');
+  });
+
+  test('redaction off is shown in amber with the visibility icon', () async {
+    expect(await html(), contains('<span class="redact">'));
+    final off = await html(redacted: false);
+    expect(
+      off,
+      contains(
+        '<span class="redact off"><svg class="ic sm" aria-hidden="true" focusable="false"><use href="#i-visibility"/>',
+      ),
+    );
+    expect(off, contains('Off · secrets visible'));
+  });
+
+  test('in Arabic the page is right to left and the script speaks Arabic', () async {
+    final page = await html(strings: const QaStringsAr());
+
+    expect(page, startsWith('<!DOCTYPE html>\n<html lang="ar" dir="rtl">'));
+    expect(page, contains('"show_req":"عرض الطلب كاملًا"'));
+    expect(page, contains('عرض 2 من 2 لقطات'));
+    expect(page, contains('<code class="route" dir="ltr">/login/home/ads/ad</code>'));
+  });
+
+  test('the filters show the totals', () async {
+    final page = await html();
+
+    expect(page, contains('data-filter="blockers" aria-pressed="false"'));
+    expect(page, contains('Blockers only <span class="n">1</span>'));
+    expect(page, contains('Failed calls only <span class="n">1</span>'));
+    expect(page, contains('Duplicates only <span class="n">1</span>'));
+    expect(page, contains('<span id="count">Showing 2 of 2 captures</span>'));
+  });
+
+  testWidgets('screenshots are stored as 450 px JPEG', (tester) async {
+    final png = img.encodePng(img.Image(width: 1080, height: 2340)..clear(img.ColorRgb8(200, 30, 30)));
+    final jpeg = await tester.runAsync(() => jpegScreenshot(png));
+
+    expect(jpeg!.mime, 'image/jpeg');
+    expect(jpeg.width, 450);
+    expect(jpeg.height, 975);
+    expect(jpeg.bytes.sublist(0, 2), [0xFF, 0xD8]);
+  });
+}

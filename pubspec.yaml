@@ -22,6 +22,9 @@ dependencies:
   # first, see PdfReport._bidiSafe.
   bidi: ^2.0.10
   device_info_plus: ^13.3.0
+  # JPEG screenshots for the HTML report (Flutter only encodes PNG). Already
+  # used by pdf.
+  image: ^4.1.0
   material_ui: ^1.11.1
   package_info_plus: ^10.2.2
   path_provider: ^2.1.6
