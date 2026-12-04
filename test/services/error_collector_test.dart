@@ -29,11 +29,12 @@ void main() {
     late ErrorCollector collector;
     late List<FlutterErrorDetails> seenByPrevious;
     void Function(FlutterErrorDetails)? original;
+    late void Function(FlutterErrorDetails) previous;
 
     setUp(() {
       original = FlutterError.onError;
       seenByPrevious = [];
-      FlutterError.onError = seenByPrevious.add;
+      FlutterError.onError = previous = seenByPrevious.add;
       collector = ErrorCollector(currentRoute: () => route, locate: (d, {projectPackages}) => null)..install();
     });
 
@@ -84,9 +85,10 @@ void main() {
 
     test('uninstall puts the previous handler back, but not over a newer one', () {
       collector.uninstall();
-      expect(FlutterError.onError, isNot(same(null)));
+      expect(FlutterError.onError, same(previous), reason: 'the previous handler is installed again');
       FlutterError.onError!(layoutError('x'));
-      expect(seenByPrevious, hasLength(1), reason: 'the previous handler is installed again');
+      expect(seenByPrevious, hasLength(1));
+      expect(collector.layoutIssuesOn(route), isEmpty, reason: 'qa_lens no longer collects');
 
       collector.install();
       void newer(FlutterErrorDetails d) {}

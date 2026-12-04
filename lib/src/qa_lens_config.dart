@@ -63,4 +63,26 @@ class QaLensConfig {
     final formats = [if (pdfReport) ReportFormat.pdf, if (htmlReport) ReportFormat.html];
     return formats.isEmpty ? const [ReportFormat.pdf] : formats;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is QaLensConfig &&
+      other.redact == redact &&
+      other.pdfReport == pdfReport &&
+      other.htmlReport == htmlReport &&
+      other.duplicateWindow == duplicateWindow &&
+      other.maxBodyBytes == maxBodyBytes &&
+      other.captureImageRequests == captureImageRequests &&
+      listEquals(other.projectPackages, projectPackages);
+
+  @override
+  int get hashCode => Object.hash(
+    redact,
+    pdfReport,
+    htmlReport,
+    duplicateWindow,
+    maxBodyBytes,
+    captureImageRequests,
+    projectPackages == null ? null : Object.hashAll(projectPackages!),
+  );
 }

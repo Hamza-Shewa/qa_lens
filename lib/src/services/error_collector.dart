@@ -28,51 +28,105 @@ class ErrorCollector {
 
   final Object? Function() _currentRoute;
   final WidgetLocator _locate;
-  final List<String>? projectPackages;
+
+  /// Updated when QaLens is rebuilt with other options.
+  List<String>? projectPackages;
   final int maxEntries;
   final DateTime Function() _clock;
 
   final _layout = <_Entry<LayoutIssue>>[];
   final _errors = <_Entry<CapturedError>>[];
 
-  FlutterExceptionHandler? _previousFlutter;
-  ErrorCallback? _previousPlatform;
-  FlutterExceptionHandler? _installedFlutter;
-  ErrorCallback? _installedPlatform;
+  // Each handler qa_lens put in place, oldest first, each with the handler
+  // that was there before it. There is more than one when the app set its own
+  // after qa_lens started (a crash reporter set up late, say):
+  // [reinstallIfReplaced] then wraps the app's handler too.
+  final _flutterLayers = <(FlutterExceptionHandler, FlutterExceptionHandler?)>[];
+  final _platformLayers = <(ErrorCallback, ErrorCallback?)>[];
+  bool _active = false;
 
-  bool get installed => _installedFlutter != null;
+  // The error being handled now. An app handler that chains to an older
+  // qa_lens handler would otherwise record it twice.
+  Object? _handling;
+
+  bool get installed => _active;
 
   void install() {
-    if (installed) return;
-    _previousFlutter = FlutterError.onError;
-    _installedFlutter = (details) {
-      _guard(() => recordFlutterError(details));
-      final previous = _previousFlutter;
-      if (previous != null) {
-        previous(details);
-      } else {
-        FlutterError.presentError(details);
-      }
-    };
-    FlutterError.onError = _installedFlutter;
-
-    final dispatcher = PlatformDispatcher.instance;
-    _previousPlatform = dispatcher.onError;
-    _installedPlatform = (error, stack) {
-      _guard(() => recordError(error, stack));
-      // Unhandled stays unhandled unless an earlier handler took it.
-      return _previousPlatform?.call(error, stack) ?? false;
-    };
-    dispatcher.onError = _installedPlatform;
+    if (_active) return;
+    _active = true;
+    _wrapFlutter();
+    _wrapPlatform();
   }
 
-  /// Puts the earlier handlers back, if nobody replaced these since.
-  void uninstall() {
-    if (identical(FlutterError.onError, _installedFlutter)) FlutterError.onError = _previousFlutter;
+  /// Wraps the handlers again if the app replaced them since: without this,
+  /// an app that sets `FlutterError.onError` after qa_lens started, without
+  /// calling the one before, would leave qa_lens collecting nothing. QaLens
+  /// calls this once per frame.
+  void reinstallIfReplaced() {
+    if (!_active) return;
+    if (!_flutterLayers.any((l) => identical(l.$1, FlutterError.onError))) {
+      TidyLog.i('FlutterError.onError was replaced; qa_lens wraps the new handler', tag: 'qa_lens');
+      _wrapFlutter();
+    }
+    if (!_platformLayers.any((l) => identical(l.$1, PlatformDispatcher.instance.onError))) {
+      TidyLog.i('PlatformDispatcher.onError was replaced; qa_lens wraps the new handler', tag: 'qa_lens');
+      _wrapPlatform();
+    }
+  }
+
+  void _wrapFlutter() {
+    final previous = FlutterError.onError;
+    void handler(FlutterErrorDetails details) {
+      if (_active && !identical(_handling, details)) _guard(() => recordFlutterError(details));
+      final outer = _handling;
+      _handling = details;
+      try {
+        if (previous != null) {
+          previous(details);
+        } else {
+          FlutterError.presentError(details);
+        }
+      } finally {
+        _handling = outer;
+      }
+    }
+
+    _flutterLayers.add((handler, previous));
+    FlutterError.onError = handler;
+  }
+
+  void _wrapPlatform() {
     final dispatcher = PlatformDispatcher.instance;
-    if (identical(dispatcher.onError, _installedPlatform)) dispatcher.onError = _previousPlatform;
-    _installedFlutter = null;
-    _installedPlatform = null;
+    final previous = dispatcher.onError;
+    bool handler(Object error, StackTrace stack) {
+      if (_active && !identical(_handling, error)) _guard(() => recordError(error, stack));
+      final outer = _handling;
+      _handling = error;
+      try {
+        // Unhandled stays unhandled unless an earlier handler took it.
+        return previous?.call(error, stack) ?? false;
+      } finally {
+        _handling = outer;
+      }
+    }
+
+    _platformLayers.add((handler, previous));
+    dispatcher.onError = handler;
+  }
+
+  /// Stops collecting and puts the handlers back where nobody replaced them
+  /// since. A qa_lens handler the app still holds only passes errors on.
+  void uninstall() {
+    _active = false;
+    for (final (handler, previous) in _flutterLayers.reversed) {
+      if (identical(FlutterError.onError, handler)) FlutterError.onError = previous;
+    }
+    final dispatcher = PlatformDispatcher.instance;
+    for (final (handler, previous) in _platformLayers.reversed) {
+      if (identical(dispatcher.onError, handler)) dispatcher.onError = previous;
+    }
+    _flutterLayers.clear();
+    _platformLayers.clear();
   }
 
   /// Errors from the widgets and rendering libraries break the screen and

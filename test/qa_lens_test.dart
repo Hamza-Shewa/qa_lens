@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show FlutterExceptionHandler, kDebugMode;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -464,4 +464,151 @@ void main() {
     expect(call.statusCode, isNotNull);
     await unmount(tester);
   });
+
+  group('an error handler the app sets after QaLens started', () {
+    FlutterErrorDetails overflow() => FlutterErrorDetails(
+      exception: FlutterError('A RenderFlex overflowed by 42 pixels on the right.'),
+      library: 'rendering library',
+    );
+
+    /// Captures and saves the screen, then puts the test's own error
+    /// handlers back before anything is checked: flutter_test hangs when a
+    /// test fails while they are still replaced.
+    Future<Capture?> saveThenRestore(WidgetTester tester) async {
+      final dispatcher = ui.PlatformDispatcher.instance;
+      try {
+        await capture(tester);
+        await tester.tap(find.text('Save capture'));
+        await tester.pumpAndSettle();
+        final saved = await repository.loadAll();
+        return saved.length == 1 ? saved.single : null;
+      } finally {
+        await unmount(tester);
+        FlutterError.onError = _testOnError;
+        dispatcher.onError = _testPlatformOnError;
+      }
+    }
+
+    testWidgets('one that does not chain: layout errors are still collected, and the app still gets them', (
+      tester,
+    ) async {
+      // testWidgets has set its own handlers by now; put these back.
+      _testOnError = FlutterError.onError;
+      _testPlatformOnError = ui.PlatformDispatcher.instance.onError;
+      await tester.pumpWidget(app());
+      var appSaw = 0;
+      FlutterError.onError = (_) => appSaw++;
+      await tester.pump();
+      FlutterError.reportError(overflow());
+
+      final saved = await saveThenRestore(tester);
+
+      expect(saved?.layoutIssues.map((i) => i.message), ['A RenderFlex overflowed by 42 pixels on the right.']);
+      expect(appSaw, 1);
+    });
+
+    testWidgets('one that chains to the handler before it: each error is recorded once', (tester) async {
+      // testWidgets has set its own handlers by now; put these back.
+      _testOnError = FlutterError.onError;
+      _testPlatformOnError = ui.PlatformDispatcher.instance.onError;
+      await tester.pumpWidget(app());
+      var appSaw = 0;
+      final before = FlutterError.onError!;
+      FlutterError.onError = (details) {
+        appSaw++;
+        before(details);
+      };
+      await tester.pump();
+      FlutterError.reportError(overflow());
+      tester.takeException();
+
+      final saved = await saveThenRestore(tester);
+
+      expect(saved?.layoutIssues.single.count, 1);
+      expect(appSaw, 1);
+    });
+
+    testWidgets('uncaught errors: the same for PlatformDispatcher.onError', (tester) async {
+      // The real dispatcher: TestPlatformDispatcher ignores a new onError.
+      // testWidgets has set its own handlers by now; put these back.
+      _testOnError = FlutterError.onError;
+      _testPlatformOnError = ui.PlatformDispatcher.instance.onError;
+      final dispatcher = ui.PlatformDispatcher.instance;
+      await tester.pumpWidget(app());
+      var appSaw = 0;
+      dispatcher.onError = (error, stack) {
+        appSaw++;
+        return true;
+      };
+      await tester.pump();
+      final handled = dispatcher.onError!(StateError('cart is empty'), StackTrace.current);
+
+      final saved = await saveThenRestore(tester);
+
+      expect(saved?.errors.map((e) => e.message), ['Bad state: cart is empty']);
+      expect(appSaw, 1);
+      expect(handled, isTrue);
+    });
+  });
+
+  testWidgets('options changed after start take effect: turning redact off stops masking', (tester) async {
+    late QaLensController controller;
+    Widget build({required bool redact}) => app(
+      redact: redact,
+      home: Builder(
+        builder: (context) {
+          controller = QaLens.of(context);
+          return const Text('Home page');
+        },
+      ),
+    );
+    await tester.pumpWidget(build(redact: true));
+    expect(controller.config.redact, isTrue);
+
+    await tester.pumpWidget(build(redact: false));
+    expect(controller.config.redact, isFalse);
+    await capture(tester);
+    await tester.tap(find.text('Save capture'));
+    await tester.pumpAndSettle();
+    expect((await repository.loadAll()).single.environment.redacted, isFalse);
+    await unmount(tester);
+  });
+
+  testWidgets('turning QaLens on or off keeps the app and its state', (tester) async {
+    Widget plain({bool enabled = true}) => QaLens(
+      enabled: enabled,
+      repository: repository,
+      child: const MaterialApp(home: _Counter()),
+    );
+    await tester.pumpWidget(plain());
+    final state = tester.state<_CounterState>(find.byType(_Counter));
+    state.count = 7;
+
+    await tester.pumpWidget(plain(enabled: false));
+    expect(tester.state<_CounterState>(find.byType(_Counter)), same(state));
+    expect(camera, findsNothing);
+
+    await tester.pumpWidget(plain());
+    expect(tester.state<_CounterState>(find.byType(_Counter)), same(state));
+    expect(state.count, 7);
+    expect(camera, findsOneWidget);
+    await unmount(tester);
+  });
 }
+
+class _Counter extends StatefulWidget {
+  const _Counter();
+
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  int count = 0;
+
+  @override
+  Widget build(BuildContext context) => Text('Count $count');
+}
+
+FlutterExceptionHandler? _testOnError;
+ui.ErrorCallback? _testPlatformOnError;

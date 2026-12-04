@@ -71,7 +71,7 @@ abstract interface class QaLensUi {
 class QaLensController extends ChangeNotifier {
   QaLensController({
     required this._repository,
-    required this.config,
+    required this._config,
     required this._route,
     this._calls,
     this._errors,
@@ -87,7 +87,7 @@ class QaLensController extends ChangeNotifier {
   /// A controller for a disabled QaLens: every action is ignored.
   QaLensController.disabled()
     : _repository = MemoryCaptureRepository(),
-      config = const QaLensConfig(),
+      _config = const QaLensConfig(),
       _route = (() => RouteSnapshot.empty),
       _calls = null,
       _errors = null,
@@ -98,7 +98,18 @@ class QaLensController extends ChangeNotifier {
       enabled = false;
 
   final CaptureRepository _repository;
-  final QaLensConfig config;
+
+  /// The options in use. QaLens sets it again when the app rebuilds it with
+  /// other options, so a change (turning `redact` on from remote config,
+  /// say) applies to the next capture.
+  QaLensConfig get config => _config;
+  QaLensConfig _config;
+  set config(QaLensConfig value) {
+    if (value == _config) return;
+    _config = value;
+    notifyListeners();
+  }
+
   final RouteSnapshot Function() _route;
   final CallLog? _calls;
   final ErrorCollector? _errors;

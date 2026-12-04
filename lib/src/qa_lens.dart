@@ -124,7 +124,10 @@ class _QaLensState extends State<QaLens> {
     if (widget.enabled != old.enabled) {
       widget.enabled ? _start() : _stop();
     } else if (widget.enabled) {
+      // Options changed while running (remote config, hot reload) apply now.
       QaLens._sharedLog.bodyLimit = widget.config.maxBodyBytes;
+      _errors?.projectPackages = widget.config.projectPackages;
+      _controller?.config = widget.config;
     }
   }
 
@@ -151,11 +154,13 @@ class _QaLensState extends State<QaLens> {
     _capturing = true;
     if (!_frameHook) {
       _frameHook = true;
-      SchedulerBinding.instance.addPersistentFrameCallback(_keepNetworkCapture);
+      SchedulerBinding.instance.addPersistentFrameCallback(_keepHooks);
     }
 
-    final errors = _errors = ErrorCollector(currentRoute: currentRoute, projectPackages: widget.config.projectPackages)
-      ..install();
+    final errors = _errors = _liveErrors = ErrorCollector(
+      currentRoute: currentRoute,
+      projectPackages: widget.config.projectPackages,
+    )..install();
 
     _controller = QaLensController(
       repository: widget.repository ?? defaultRepository(),
@@ -170,13 +175,18 @@ class _QaLensState extends State<QaLens> {
     unawaited(_controller!.load());
   }
 
-  /// An app that sets `HttpOverrides.global` after QaLens started (to accept
-  /// a QA server's certificate, say) is wrapped again on the next frame.
-  /// Persistent frame callbacks cannot be removed, so there is one for the
-  /// process and [_capturing] turns it off.
-  static void _keepNetworkCapture(Duration _) {
-    if (_capturing) installNetworkCapture(QaLens._sharedLog);
+  /// An app that sets `HttpOverrides.global`, `FlutterError.onError` or
+  /// `PlatformDispatcher.onError` after QaLens started (to accept a QA
+  /// server's certificate, or a crash reporter set up late) is wrapped again
+  /// on the next frame. Persistent frame callbacks cannot be removed, so
+  /// there is one for the process and [_capturing] turns it off.
+  static void _keepHooks(Duration _) {
+    if (!_capturing) return;
+    installNetworkCapture(QaLens._sharedLog);
+    _liveErrors?.reinstallIfReplaced();
   }
+
+  static ErrorCollector? _liveErrors;
 
   static bool _frameHook = false;
   static bool _capturing = false;
@@ -192,6 +202,7 @@ class _QaLensState extends State<QaLens> {
     QaLens._sharedLog.currentRoute = () => null;
     QaLens._sharedLog.clear();
     _errors?.uninstall();
+    if (identical(_liveErrors, _errors)) _liveErrors = null;
     _errors = null;
     _controller?.dispose();
     _controller = null;
@@ -235,9 +246,11 @@ class _QaLensState extends State<QaLens> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    if (!widget.enabled || controller == null) return widget.child;
+    final on = widget.enabled && controller != null;
+    // The same tree whether on or off, so turning QaLens on or off only adds
+    // or removes qa_lens's layer and never rebuilds the app from scratch.
     return _QaLensScope(
-      controller: controller,
+      controller: on ? controller : QaLens._disabled,
       child: Stack(
         textDirection: TextDirection.ltr,
         fit: StackFit.expand,
@@ -247,7 +260,8 @@ class _QaLensState extends State<QaLens> {
             key: _boundary,
             child: KeyedSubtree(key: _app, child: widget.child),
           ),
-          QaLensOverlay(controller: controller, back: _back, showButton: widget.showButton, locale: widget.locale),
+          if (on)
+            QaLensOverlay(controller: controller, back: _back, showButton: widget.showButton, locale: widget.locale),
         ],
       ),
     );
