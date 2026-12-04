@@ -18,6 +18,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Already used by pdf for right-to-left text; qa_lens checks lines with it
+  # first, see PdfReport._bidiSafe.
+  bidi: ^2.0.10
   device_info_plus: ^13.3.0
   material_ui: ^1.11.1
   package_info_plus: ^10.2.2

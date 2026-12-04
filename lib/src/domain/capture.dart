@@ -260,6 +260,9 @@ class CaptureEnvironment {
     required this.layoutChecks,
     required this.networkCapture,
     this.redacted = true,
+    this.screen,
+    this.locale,
+    this.darkMode,
   });
 
   /// `debug`, `profile` or `release`.
@@ -274,6 +277,15 @@ class CaptureEnvironment {
   /// Whether secrets (tokens, passwords, API keys) were masked before the
   /// capture was saved. Reports say so when they were not.
   final bool redacted;
+
+  /// Physical size and pixel ratio when captured, such as `1080×2400 @2.6x`.
+  final String? screen;
+
+  /// The device locale when captured, such as `en-LY`.
+  final String? locale;
+
+  /// Whether the device was in dark mode.
+  final bool? darkMode;
 
   static CaptureEnvironment current({bool redacted = true}) => CaptureEnvironment(
     buildMode: kDebugMode
@@ -291,6 +303,9 @@ class CaptureEnvironment {
     'layoutChecks': layoutChecks,
     'networkCapture': networkCapture,
     'redacted': redacted,
+    'screen': screen,
+    'locale': locale,
+    'darkMode': darkMode,
   };
 
   factory CaptureEnvironment.fromJson(Map<String, Object?> json) => CaptureEnvironment(
@@ -299,6 +314,9 @@ class CaptureEnvironment {
     networkCapture: json['networkCapture'] as bool? ?? false,
     // Older captures were always masked.
     redacted: json['redacted'] as bool? ?? true,
+    screen: json['screen'] as String?,
+    locale: json['locale'] as String?,
+    darkMode: json['darkMode'] as bool?,
   );
 }
 

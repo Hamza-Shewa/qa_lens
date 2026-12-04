@@ -1,0 +1,312 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/report/pdf_report.dart';
+import 'package:qa_lens/src/report/report_data.dart';
+import 'package:qa_lens/src/report/report_fonts.dart';
+import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+
+import 'pdf_text.dart';
+
+final png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+final fonts = ReportFonts({
+  for (final file in ReportFonts.all) file: ByteData.sublistView(File('assets/fonts/$file').readAsBytesSync()),
+});
+
+final info = ReportInfo(
+  appName: 'Masrfi Plus',
+  version: '2.4.1 (118)',
+  buildMode: 'profile',
+  platform: 'Android 14 · Pixel 7',
+  deviceModel: 'Pixel 7',
+  osVersion: 'Android 14',
+  generatedAt: DateTime(2026, 12, 4, 14, 40),
+  qaLensVersion: '0.1.0',
+  redacted: true,
+  duplicateWindow: const Duration(seconds: 1),
+);
+
+const env = CaptureEnvironment(
+  buildMode: 'profile',
+  layoutChecks: true,
+  networkCapture: true,
+  screen: '1080×2400 @2.6x',
+  locale: 'en-LY',
+  darkMode: false,
+);
+
+CapturedCall call(int id, {String path = '/api/ads/8812', int status = 200, String? body, String? response}) =>
+    CapturedCall(
+      id: id,
+      method: body == null ? 'GET' : 'POST',
+      uri: Uri.parse('https://qa.example.com$path'),
+      startedAt: DateTime(2026, 12, 4, 14, 38),
+      duration: const Duration(milliseconds: 142),
+      statusCode: status,
+      requestBody: body,
+      responseBody: response,
+    );
+
+/// An older blocker whose 60 calls fill more than one page, and a newer
+/// capture that is not a blocker.
+List<ReportEntry> entries() => [
+  ReportEntry(
+    Capture(
+      id: 'newer',
+      createdAt: DateTime(2026, 12, 4, 14, 38, 12),
+      route: const RouteInfo(path: '/login/home/profile'),
+      environment: env,
+      note: 'Avatar is cut off',
+    ),
+  ),
+  ReportEntry(
+    Capture(
+      id: 'blocker',
+      createdAt: DateTime(2026, 12, 4, 14, 20),
+      route: const RouteInfo(path: '/login/home/ads/ad'),
+      environment: env,
+      note: 'Price shows 0 LYD',
+      blocker: true,
+      calls: [
+        for (var i = 0; i < 60; i++) call(i, path: '/api/list/$i'),
+        call(
+          99,
+          path: '/api/ads/8812/view',
+          status: 500,
+          body: '{"adId":8812,"token":"***"}',
+          response: jsonEncode([for (var i = 0; i < 60; i++) i]),
+        ),
+      ],
+    ),
+    png,
+  ),
+];
+
+Future<String> textOf(PdfReport report, [List<ReportEntry>? list]) async =>
+    (await pdfRuns(await report.document(info, list ?? entries()))).join(' ');
+
+PdfReport english() =>
+    PdfReport(strings: const QaStringsEn(), fonts: fonts, shrink: (png, _) async => png, compress: false);
+
+void main() {
+  test('the cover has the app, the totals and the redaction note', () async {
+    final text = await textOf(english());
+
+    expect(text, contains('QA report'));
+    expect(text, contains('Masrfi Plus'));
+    expect(text, contains('2.4.1 (118)'));
+    expect(text, contains('Android 14 · Pixel 7'));
+    expect(text, contains('1 s · same method, URL and body'));
+    expect(text, contains('On · secrets shown as ***'));
+    expect(text, contains('Redaction on: tokens, passwords, card and ID numbers are shown as ***.'));
+    expect(text, contains('Contents — blockers first'));
+  });
+
+  test('blockers come first, and the contents give the page each capture starts on', () async {
+    final report = english();
+    final doc = await report.document(info, entries());
+    final pages = doc.document.pdfPageList.pages.length;
+    final text = (await pdfRuns(doc)).join(' ');
+
+    // Each page draws its footer first, so "Page n of N" just before a
+    // capture's title is the page it starts on.
+    int startPage(int n) => int.parse(RegExp('Page (\\d+) of $pages Capture $n of 2').firstMatch(text)!.group(1)!);
+
+    expect(text, contains('1 /login/home/ads/ad 14:20 BLOCKER 1 failed ${startPage(1)}'));
+    expect(startPage(1), 2);
+    // The blocker's 61 calls fill more than one page, so the newer capture
+    // starts later than page 3: the contents must count the real pages.
+    expect(startPage(2), greaterThan(3));
+    expect(text, contains('2 /login/home/profile 14:38 ${startPage(2)}'));
+    expect(text, contains('Page $pages of $pages'));
+    final first = text.indexOf('Capture 1 of 2');
+    expect(text.indexOf('/login/home/ads/ad', first), lessThan(text.indexOf('/login/home/profile', first)));
+  });
+
+  test('a failed call keeps its heading on the same page as its bodies', () async {
+    // With 0 to 39 calls before it, the failed call lands at every height on
+    // the page, so some of these layouts put its heading near a page break.
+    final failed = (entries()[1].capture.calls.last);
+    for (var before = 0; before < 40; before++) {
+      final capture = Capture(
+        id: 'c$before',
+        createdAt: DateTime(2026, 12, 4),
+        route: const RouteInfo(path: '/ads'),
+        environment: env,
+        calls: [for (var i = 0; i < before; i++) call(i), failed],
+      );
+      final runs = await pdfRuns(await english().document(info, [ReportEntry(capture)]));
+      final heading = [
+        for (var i = 0; i < runs.length - 1; i++)
+          if (runs[i] == 'Failed' && runs[i + 1] == 'call:') i,
+      ].single;
+      final body = runs.indexOf('Request', heading);
+
+      expect(runs.sublist(heading, body), isNot(contains('Page')), reason: 'with $before calls before it');
+    }
+  });
+
+  test('a note line that starts with "…" or "½" does not break right-to-left text', () async {
+    final report = PdfReport(
+      strings: const QaStringsAr(),
+      fonts: fonts,
+      shrink: (png, _) async => png,
+      compress: false,
+    );
+    final doc = await report.document(info, [
+      ReportEntry(
+        Capture(
+          id: 'odd',
+          createdAt: DateTime(2026, 12, 4),
+          route: const RouteInfo(path: '/ads'),
+          environment: env,
+          note: '…السعر صفر\n½ كيلو',
+        ),
+      ),
+    ]);
+
+    expect(doc.document.pdfPageList.pages, hasLength(2));
+  });
+
+  test('a capture page has the note, the device, the calls and the failed body, cut at 40 lines', () async {
+    final text = await textOf(english());
+
+    expect(text, contains('Price shows 0 LYD'));
+    expect(text, contains('Pixel 7 · Android 14 · 1080×2400 @2.6x · en-LY · light mode'));
+    expect(text, contains('61 HTTP calls · 1 failed (500)'));
+    expect(text, contains('Failed call: POST /api/ads/8812/view → 500'));
+    expect(text, contains('"token": "***"'), reason: 'the masked value is printed as it was saved');
+    expect(text, contains('500 Server error'));
+    // 60 numbers pretty-printed are 62 lines: 40 kept, 22 cut.
+    expect(text, contains('… truncated (22 more lines)'));
+    expect(text, isNot(contains('  45,')));
+  });
+
+  test('back-to-back repeats carry the "Possible duplicate ×n" tag', () async {
+    final first = call(1);
+    final text = await textOf(english(), [
+      ReportEntry(
+        Capture(
+          id: 'd',
+          createdAt: DateTime(2026, 12, 4),
+          route: const RouteInfo(path: '/ads'),
+          environment: env,
+          calls: [first, first.markedDuplicate(of: 1, run: 3), first.markedDuplicate(of: 1, run: 3)],
+        ),
+      ),
+    ]);
+
+    expect('Possible duplicate ×3'.allMatches(text).length, 2);
+    expect(text, contains('· 2 duplicates'));
+    expect(text, contains('3 HTTP calls · 2 possible duplicates'));
+  });
+
+  test('with redaction off the cover says secrets are visible', () async {
+    final unmasked = ReportInfo(
+      appName: 'A',
+      version: '1',
+      buildMode: 'debug',
+      platform: 'p',
+      generatedAt: DateTime(2026),
+      qaLensVersion: '0.1.0',
+      redacted: false,
+      duplicateWindow: const Duration(seconds: 1),
+    );
+    final text = (await pdfRuns(await english().document(unmasked, entries()))).join(' ');
+
+    expect(text, contains('Off · secrets visible'));
+    expect(text, contains('Redaction off: tokens and passwords in this report are visible.'));
+  });
+
+  test('an Arabic note in an English report is shaped right to left', () async {
+    final doc = await english().document(info, [
+      ReportEntry(
+        Capture(
+          id: 'ar',
+          createdAt: DateTime(2026, 12, 4),
+          route: const RouteInfo(path: '/ads'),
+          environment: env,
+          note: 'السعر صفر',
+        ),
+      ),
+    ]);
+    await pdfRuns(doc);
+
+    final arabic = runesIn(doc, 'Arabic');
+    expect(arabic.any((r) => r >= 0xFE70 && r <= 0xFEFF), isTrue, reason: 'joined letter forms, not isolated ones');
+  });
+
+  test('in Arabic the report is set in the Arabic face, and code stays as it is', () async {
+    final report = PdfReport(
+      strings: const QaStringsAr(),
+      fonts: fonts,
+      shrink: (png, _) async => png,
+      compress: false,
+    );
+    final doc = await report.document(info, entries());
+    final text = (await pdfRuns(doc)).join(' ');
+
+    expect(doc.document.pdfPageList.pages.length, greaterThan(3));
+    expect(text, contains('/login/home/ads/ad'));
+    expect(text, contains('"token": "***"'));
+    expect(text, isNot(contains('BLOCKER')));
+    expect(runesIn(doc, 'Arabic').any((r) => r >= 0xFE70 && r <= 0xFEFF), isTrue);
+  });
+
+  test('build returns a PDF file', () async {
+    final bytes = await PdfReport(
+      strings: const QaStringsEn(),
+      fonts: fonts,
+      shrink: (png, _) async => png,
+    ).build(info, entries());
+
+    expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
+  });
+
+  group('report data', () {
+    Capture capture(String id, DateTime at, {bool blocker = false}) => Capture(
+      id: id,
+      createdAt: at,
+      route: const RouteInfo(path: '/'),
+      environment: env,
+      blocker: blocker,
+    );
+
+    test('order: blockers first, then newest first', () {
+      final order = reportOrder([
+        ReportEntry(capture('old', DateTime(2026, 1, 1))),
+        ReportEntry(capture('old-blocker', DateTime(2026, 1, 2), blocker: true)),
+        ReportEntry(capture('new', DateTime(2026, 1, 3))),
+        ReportEntry(capture('new-blocker', DateTime(2026, 1, 4), blocker: true)),
+      ]);
+
+      expect(order.map((e) => e.capture.id), ['new-blocker', 'old-blocker', 'new', 'old']);
+    });
+
+    test('stats add up every capture', () {
+      final stats = ReportStats.of(entries().map((e) => e.capture));
+
+      expect(stats.captures, 2);
+      expect(stats.blockers, 1);
+      expect(stats.failedCalls, 1);
+      expect(stats.possibleDuplicates, 0);
+    });
+
+    test('JSON bodies are pretty-printed; other text and broken JSON are kept', () {
+      expect(prettyBody('{"a":1}'), '{\n  "a": 1\n}');
+      expect(prettyBody('plain'), 'plain');
+      expect(prettyBody('{"cut": "abc'), '{"cut": "abc');
+    });
+
+    test('firstLines keeps n lines and counts the rest', () {
+      expect(firstLines('a\nb\nc', 2), (text: 'a\nb', cut: 1));
+      expect(firstLines('a\nb', 2), (text: 'a\nb', cut: 0));
+    });
+  });
+}

@@ -34,9 +34,12 @@ abstract class QaStrings {
   /// `4 Dec 2026 · 14:38:12`
   String dateTime(DateTime t) => '${t.day} ${months[t.month - 1]} ${t.year} · ${timeWithSeconds(t)}';
 
-  /// `312 ms` or `1.4 s`.
-  String durationText(Duration d) =>
-      d.inMilliseconds < 1000 ? '${d.inMilliseconds} ms' : '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
+  /// `312 ms`, `1.4 s` or `2 s`.
+  String durationText(Duration d) {
+    final ms = d.inMilliseconds;
+    if (ms < 1000) return '$ms ms';
+    return ms % 1000 == 0 ? '${ms ~/ 1000} s' : '${(ms / 1000).toStringAsFixed(1)} s';
+  }
 
   // Floating button
   String captureThisScreen(int captures);
@@ -135,6 +138,57 @@ abstract class QaStrings {
   String reportFailedFor(String format);
   String get reportFailedHint;
   String get tryAgain;
+
+  // Report documents (PDF and HTML)
+  String get qaReport;
+  String get app;
+  String get version;
+  String get buildMode;
+  String get platform;
+  String get generated;
+  String get tester;
+  String get redaction;
+  String get redactionOnValue;
+  String get redactionOffValue;
+  String get duplicateWindow;
+  String duplicateWindowValue(Duration window);
+  String get blockersTitle;
+  String get failedCallsTitle;
+  String get possibleDuplicatesTitle;
+  String get contentsTitle;
+  String get timeColumn;
+  String get flags;
+  String get page;
+  String get blockerFlag;
+  String duplicatesFlag(int n);
+  String get redactionNoteOn;
+  String get redactionNoteOff;
+  String captureOf(int n, int total);
+  String get note;
+  String get summary;
+  String get device;
+  String get lightMode;
+  String get darkMode;
+  String countTitle(String title, int n);
+  String get method;
+  String get durationColumn;
+  String failedCall(String method, String path, String status);
+  String errorsTitle(int n, String firstTime);
+  String truncatedLines(int n);
+  String pageOf(int page, int total);
+  String get noCalls;
+
+  /// `4 Dec 2026, 14:40 (UTC+2)`
+  String generatedAt(DateTime t) {
+    final offset = t.timeZoneOffset;
+    final hours = offset.inMinutes / 60;
+    final sign = offset.isNegative ? '-' : '+';
+    final value = hours.abs() == hours.abs().roundToDouble() ? hours.abs().round().toString() : hours.abs().toString();
+    return '${t.day} ${months[t.month - 1]} ${t.year}$listComma ${time(t)} (UTC$sign$value)';
+  }
+
+  /// The comma between a date and a time.
+  String get listComma;
 }
 
 class QaStringsEn extends QaStrings {
@@ -355,6 +409,84 @@ class QaStringsEn extends QaStrings {
   String get reportFailedHint => 'The device may be low on storage. Free some space and try again.';
   @override
   String get tryAgain => 'Try again';
+
+  @override
+  String get qaReport => 'QA report';
+  @override
+  String get app => 'App';
+  @override
+  String get version => 'Version';
+  @override
+  String get buildMode => 'Build mode';
+  @override
+  String get platform => 'Platform';
+  @override
+  String get generated => 'Generated';
+  @override
+  String get tester => 'Tester';
+  @override
+  String get redaction => 'Redaction';
+  @override
+  String get redactionOnValue => 'On · secrets shown as ***';
+  @override
+  String get redactionOffValue => 'Off · secrets visible';
+  @override
+  String get duplicateWindow => 'Duplicate window';
+  @override
+  String duplicateWindowValue(Duration window) => '${durationText(window)} · same method, URL and body';
+  @override
+  String get blockersTitle => 'Blockers';
+  @override
+  String get failedCallsTitle => 'Failed calls';
+  @override
+  String get possibleDuplicatesTitle => 'Possible duplicates';
+  @override
+  String get contentsTitle => 'Contents — blockers first';
+  @override
+  String get timeColumn => 'Time';
+  @override
+  String get flags => 'Flags';
+  @override
+  String get page => 'Page';
+  @override
+  String get blockerFlag => 'BLOCKER';
+  @override
+  String duplicatesFlag(int n) => _n(n, 'duplicate', 'duplicates');
+  @override
+  String get redactionNoteOn => 'Redaction on: tokens, passwords, card and ID numbers are shown as ***.';
+  @override
+  String get redactionNoteOff =>
+      'Redaction off: tokens and passwords in this report are visible. Share it only inside the team.';
+  @override
+  String captureOf(int n, int total) => 'Capture $n of $total';
+  @override
+  String get note => 'Note';
+  @override
+  String get summary => 'Summary';
+  @override
+  String get device => 'Device';
+  @override
+  String get lightMode => 'light mode';
+  @override
+  String get darkMode => 'dark mode';
+  @override
+  String countTitle(String title, int n) => '$title ($n)';
+  @override
+  String get method => 'Method';
+  @override
+  String get durationColumn => 'Time';
+  @override
+  String failedCall(String method, String path, String status) => 'Failed call: $method $path → $status';
+  @override
+  String errorsTitle(int n, String firstTime) => 'Errors ($n, $firstTime)';
+  @override
+  String truncatedLines(int n) => '… truncated (${_n(n, 'more line', 'more lines')})';
+  @override
+  String pageOf(int page, int total) => 'Page $page of $total';
+  @override
+  String get noCalls => 'No HTTP calls on this screen.';
+  @override
+  String get listComma => ',';
 }
 
 class QaStringsAr extends QaStrings {
@@ -591,6 +723,84 @@ class QaStringsAr extends QaStrings {
   String get reportFailedHint => 'قد تكون مساحة التخزين ممتلئة. أفرغ بعض المساحة ثم أعد المحاولة.';
   @override
   String get tryAgain => 'إعادة المحاولة';
+
+  @override
+  String get qaReport => 'تقرير ضمان الجودة';
+  @override
+  String get app => 'التطبيق';
+  @override
+  String get version => 'الإصدار';
+  @override
+  String get buildMode => 'وضع البناء';
+  @override
+  String get platform => 'المنصة';
+  @override
+  String get generated => 'تاريخ الإنشاء';
+  @override
+  String get tester => 'المختبِر';
+  @override
+  String get redaction => 'إخفاء الأسرار';
+  @override
+  String get redactionOnValue => 'مفعّل · تظهر الأسرار كـ ***';
+  @override
+  String get redactionOffValue => 'متوقف · الأسرار ظاهرة';
+  @override
+  String get duplicateWindow => 'نافذة التكرار';
+  @override
+  String duplicateWindowValue(Duration window) => '${durationText(window)} · نفس الطريقة والرابط والنص';
+  @override
+  String get blockersTitle => 'العوائق';
+  @override
+  String get failedCallsTitle => 'طلبات فاشلة';
+  @override
+  String get possibleDuplicatesTitle => 'تكرارات محتملة';
+  @override
+  String get contentsTitle => 'المحتويات — العوائق أولًا';
+  @override
+  String get timeColumn => 'الوقت';
+  @override
+  String get flags => 'العلامات';
+  @override
+  String get page => 'صفحة';
+  @override
+  String get blockerFlag => 'عائق';
+  @override
+  String duplicatesFlag(int n) => '$n تكرار';
+  @override
+  String get redactionNoteOn => 'إخفاء الأسرار مفعّل: تظهر الرموز وكلمات المرور وأرقام البطاقات والهوية كـ ***.';
+  @override
+  String get redactionNoteOff =>
+      'إخفاء الأسرار متوقف: الرموز وكلمات المرور في هذا التقرير ظاهرة. شاركه داخل الفريق فقط.';
+  @override
+  String captureOf(int n, int total) => 'اللقطة $n من $total';
+  @override
+  String get note => 'الملاحظة';
+  @override
+  String get summary => 'الملخص';
+  @override
+  String get device => 'الجهاز';
+  @override
+  String get lightMode => 'الوضع الفاتح';
+  @override
+  String get darkMode => 'الوضع الداكن';
+  @override
+  String countTitle(String title, int n) => '$title ($n)';
+  @override
+  String get method => 'الطريقة';
+  @override
+  String get durationColumn => 'المدة';
+  @override
+  String failedCall(String method, String path, String status) => 'طلب فاشل: $method $path ← $status';
+  @override
+  String errorsTitle(int n, String firstTime) => 'الأخطاء ($n، $firstTime)';
+  @override
+  String truncatedLines(int n) => 'أسطر محذوفة: $n';
+  @override
+  String pageOf(int page, int total) => 'صفحة $page من $total';
+  @override
+  String get noCalls => 'لا توجد طلبات HTTP في هذه الشاشة.';
+  @override
+  String get listComma => '،';
 }
 
 class _Delegate extends LocalizationsDelegate<QaStrings> {

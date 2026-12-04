@@ -121,6 +121,20 @@ void main() {
       expect(draft.calls, isEmpty);
       expect(draft.errors, isEmpty);
     });
+
+    test('the screen size, locale and dark mode at capture time go into the environment', () async {
+      final draft = await QaLensController(
+        repository: repository,
+        config: const QaLensConfig(redact: false),
+        route: () => RouteSnapshot(const RouteInfo(path: '/home'), current as Route<Object?>?),
+        device: () => (screen: '1080×2400 @2.6x', locale: 'ar-LY', darkMode: true),
+      ).draft();
+
+      expect(draft.environment.screen, '1080×2400 @2.6x');
+      expect(draft.environment.locale, 'ar-LY');
+      expect(draft.environment.darkMode, isTrue);
+      expect(draft.environment.redacted, isFalse);
+    });
   });
 
   group('saving', () {

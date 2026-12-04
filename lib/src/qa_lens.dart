@@ -156,6 +156,7 @@ class _QaLensState extends State<QaLens> {
       calls: log,
       errors: errors,
       screenshot: _screenshot,
+      device: _device,
       networkCapture: networkCaptureSupported,
     );
     unawaited(_controller!.load());
@@ -183,6 +184,20 @@ class _QaLensState extends State<QaLens> {
     _errors = null;
     _controller?.dispose();
     _controller = null;
+  }
+
+  ({String? screen, String? locale, bool? darkMode}) _device() {
+    if (!mounted) return (screen: null, locale: null, darkMode: null);
+    final view = View.of(context);
+    final size = view.physicalSize;
+    final ratio = view.devicePixelRatio;
+    final dispatcher = view.platformDispatcher;
+    return (
+      screen:
+          '${size.width.round()}×${size.height.round()} @${ratio.toStringAsFixed(ratio == ratio.roundToDouble() ? 0 : 1)}x',
+      locale: dispatcher.locale.toLanguageTag(),
+      darkMode: dispatcher.platformBrightness == Brightness.dark,
+    );
   }
 
   Future<Uint8List?> _screenshot() async {

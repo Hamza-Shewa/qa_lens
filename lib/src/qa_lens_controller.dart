@@ -76,9 +76,11 @@ class QaLensController extends ChangeNotifier {
     this._calls,
     this._errors,
     Future<Uint8List?> Function()? screenshot,
+    ({String? screen, String? locale, bool? darkMode}) Function()? device,
     this._networkCapture = true,
     DateTime Function()? clock,
   }) : _screenshot = screenshot ?? _noScreenshot,
+       _device = device ?? _noDevice,
        _clock = clock ?? DateTime.now,
        enabled = true;
 
@@ -90,6 +92,7 @@ class QaLensController extends ChangeNotifier {
       _calls = null,
       _errors = null,
       _screenshot = _noScreenshot,
+      _device = _noDevice,
       _networkCapture = false,
       _clock = DateTime.now,
       enabled = false;
@@ -100,6 +103,7 @@ class QaLensController extends ChangeNotifier {
   final CallLog? _calls;
   final ErrorCollector? _errors;
   final Future<Uint8List?> Function() _screenshot;
+  final ({String? screen, String? locale, bool? darkMode}) Function() _device;
   final bool _networkCapture;
   final DateTime Function() _clock;
 
@@ -148,6 +152,7 @@ class QaLensController extends ChangeNotifier {
     final shown = config.captureImageRequests ? records : records.where((r) => !r.isImage).toList();
     final redactor = config.redact ? const Redactor() : Redactor.none;
     final calls = markDuplicates([for (final r in shown) r.snapshot(redactor)], window: config.duplicateWindow);
+    final device = _device();
     final screenshot = await _screenshot();
     return CaptureDraft(
       id: '${createdAt.microsecondsSinceEpoch}-${_seq++}',
@@ -158,6 +163,9 @@ class QaLensController extends ChangeNotifier {
         layoutChecks: kDebugMode,
         networkCapture: _networkCapture,
         redacted: config.redact,
+        screen: device.screen,
+        locale: device.locale,
+        darkMode: device.darkMode,
       ),
       calls: calls,
       hiddenImageCalls: records.length - shown.length,
@@ -209,4 +217,6 @@ class QaLensController extends ChangeNotifier {
   }
 
   static Future<Uint8List?> _noScreenshot() async => null;
+
+  static ({String? screen, String? locale, bool? darkMode}) _noDevice() => (screen: null, locale: null, darkMode: null);
 }

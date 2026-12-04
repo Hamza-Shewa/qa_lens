@@ -7,7 +7,14 @@ Capture sample() => Capture(
   id: 'c1',
   createdAt: DateTime.utc(2026, 12, 4, 10, 30),
   route: const RouteInfo(path: '/login/home/ads/ad', location: '/ads/7?tab=info'),
-  environment: const CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true),
+  environment: const CaptureEnvironment(
+    buildMode: 'debug',
+    layoutChecks: true,
+    networkCapture: true,
+    screen: '1080×2400 @2.6x',
+    locale: 'ar-LY',
+    darkMode: true,
+  ),
   note: 'الزر لا يعمل',
   blocker: true,
   hiddenImageCalls: 3,
@@ -51,6 +58,9 @@ void main() {
     expect(restored.blocker, isTrue);
     expect(restored.calls.first.duration, const Duration(milliseconds: 412));
     expect(restored.layoutIssues.single.kind, LayoutIssueKind.overflow);
+    expect(restored.environment.screen, '1080×2400 @2.6x');
+    expect(restored.environment.locale, 'ar-LY');
+    expect(restored.environment.darkMode, isTrue);
   });
 
   test('a call with a 4xx/5xx status or an error counts as failed', () {

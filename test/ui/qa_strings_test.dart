@@ -31,6 +31,23 @@ void main() {
     expect(ar.possibleDuplicates(2), 'تكرارات محتملة: 2');
   });
 
+  test('durations read as ms under a second, then whole or one-decimal seconds', () {
+    expect(en.durationText(const Duration(milliseconds: 142)), '142 ms');
+    expect(en.durationText(const Duration(seconds: 1)), '1 s');
+    expect(en.durationText(const Duration(milliseconds: 1200)), '1.2 s');
+  });
+
+  test('the report date gives the UTC offset', () {
+    final t = DateTime(2026, 12, 4, 14, 40);
+    final offset = t.timeZoneOffset;
+    final hours = offset.inMinutes / 60;
+    final value = hours == hours.roundToDouble() ? hours.abs().round().toString() : hours.abs().toString();
+    final sign = offset.isNegative ? '-' : '+';
+    expect(en.generatedAt(t), '4 Dec 2026, 14:40 (UTC$sign$value)');
+    expect(ar.generatedAt(t), startsWith('4 '));
+    expect(ar.generatedAt(t), contains('2026، 14:40'));
+  });
+
   test('the design wording is used as approved', () {
     expect(ar.reportSubtitle(5), '5 لقطات · العوائق أولًا');
     expect(en.reportSubtitle(5), '5 captures · blockers first');
