@@ -269,6 +269,63 @@ void main() {
     expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
   });
 
+  group('long content never stops the PDF', () {
+    final longJson = jsonEncode({
+      'items': [for (var i = 0; i < 40; i++) 'x' * 300],
+    });
+    Capture failing({
+      String? response,
+      String? note,
+      String route = '/ads',
+      LayoutIssue? issue,
+      CapturedError? error,
+    }) => Capture(
+      id: 'long',
+      createdAt: DateTime(2026, 12, 4),
+      route: RouteInfo(path: route),
+      environment: env,
+      note: note,
+      calls: [call(1, status: 500, body: '{"a":1}', response: response)],
+      layoutIssues: [?issue],
+      errors: [?error],
+    );
+
+    final cases = <String, Capture>{
+      '5 KB one-line response': failing(response: 'e' * 5000),
+      '40 lines of 300 characters': failing(response: List.filled(40, 'y' * 300).join('\n')),
+      'JSON with long strings': failing(response: longJson),
+      '64 KB body': failing(response: 'z' * 64 * 1024),
+      'note with 100 line breaks': failing(note: List.filled(100, 'n').join('\n')),
+      'very long route': failing(route: '/a' * 3000),
+      'long layout message': failing(
+        issue: LayoutIssue(kind: LayoutIssueKind.overflow, message: 'm' * 10000, firstSeen: DateTime(2026)),
+      ),
+      'long error message': failing(
+        error: CapturedError(message: 'E' * 10000, time: DateTime(2026)),
+      ),
+      'Arabic one-line response': failing(response: 'خطأ ' * 1500),
+    };
+
+    for (final MapEntry(key: name, value: capture) in cases.entries) {
+      test(name, () async {
+        final doc = await english().document(info, [ReportEntry(capture)]);
+        final text = (await pdfRuns(doc)).join(' ');
+        expect(text, contains('Capture 1 of 1'));
+      });
+    }
+
+    test('a long body is shortened, and the report says by how much', () async {
+      final text = await textOf(english(), [ReportEntry(failing(response: 'e' * 5000))]);
+
+      expect(
+        text,
+        contains('Failed call: POST /api/ads/8812 → 500 Request body'),
+        reason: 'the heading stays with its body',
+      );
+      expect(text, matches(RegExp(r'truncated \(\d+ more lines\)')));
+    });
+  });
+
   group('report data', () {
     Capture capture(String id, DateTime at, {bool blocker = false}) => Capture(
       id: id,
@@ -304,9 +361,11 @@ void main() {
       expect(prettyBody('{"cut": "abc'), '{"cut": "abc');
     });
 
-    test('firstLines keeps n lines and counts the rest', () {
-      expect(firstLines('a\nb\nc', 2), (text: 'a\nb', cut: 1));
-      expect(firstLines('a\nb', 2), (text: 'a\nb', cut: 0));
+    test('fitLines breaks long lines, keeps n lines and counts the rest', () {
+      expect(fitLines('a\nb\nc', width: 10, maxLines: 2), (text: 'a\nb', cut: 1));
+      expect(fitLines('abcdef', width: 4, maxLines: 5), (text: 'abcd\nef', cut: 0));
+      expect(fitLines('abcdef', width: 4, maxLines: 1), (text: 'abcd', cut: 1));
+      expect(fitLines('سلام', width: 4, maxLines: 5), (text: 'سل\nام', cut: 0), reason: 'Arabic counts double');
     });
   });
 }

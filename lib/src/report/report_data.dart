@@ -120,8 +120,36 @@ String prettyBody(String body) {
 
 /// Cuts [text] to [maxLines]; returns the kept text and how many lines were
 /// left out.
-({String text, int cut}) firstLines(String text, int maxLines) {
-  final lines = text.split('\n');
-  if (lines.length <= maxLines) return (text: text, cut: 0);
-  return (text: lines.take(maxLines).join('\n'), cut: lines.length - maxLines);
+/// [text] made to fit a box [width] characters wide and [maxLines] lines
+/// tall: longer lines are broken, and lines past [maxLines] are left out
+/// and counted in `cut`. Characters past Latin-1 (Arabic, CJK, emoji) count
+/// as two, as they are drawn wider than a monospace Latin letter.
+({String text, int cut}) fitLines(String text, {required int width, required int maxLines}) {
+  final kept = <String>[];
+  var total = 0;
+  for (final line in text.split('\n')) {
+    for (final piece in _wrap(line, width)) {
+      total++;
+      if (kept.length < maxLines) kept.add(piece);
+    }
+  }
+  return (text: kept.join('\n'), cut: total - kept.length);
+}
+
+List<String> _wrap(String line, int width) {
+  final pieces = <String>[];
+  final piece = StringBuffer();
+  var used = 0;
+  for (final rune in line.runes) {
+    final w = rune > 0xFF ? 2 : 1;
+    if (used + w > width && piece.isNotEmpty) {
+      pieces.add(piece.toString());
+      piece.clear();
+      used = 0;
+    }
+    piece.writeCharCode(rune);
+    used += w;
+  }
+  pieces.add(piece.toString());
+  return pieces;
 }

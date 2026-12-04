@@ -286,10 +286,10 @@ class PdfReport {
         ],
       ),
       pw.SizedBox(height: 6),
-      _mono(c.route.display, 11),
+      _mono(_cut(c.route.display, _routeChars), 11),
       if (c.route.location != null && c.route.location != c.route.path) ...[
         pw.SizedBox(height: 2),
-        _mono(c.route.path, 9, color: _colors.muted),
+        _mono(_cut(c.route.path, _routeChars), 9, color: _colors.muted),
       ],
     ],
   );
@@ -355,7 +355,10 @@ class PdfReport {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         _label(strings.note),
-        if (note == null) pw.Text(strings.noNote, style: _style(11, color: _colors.muted)) else _text(note, 11.5),
+        if (note == null)
+          pw.Text(strings.noNote, style: _style(11, color: _colors.muted))
+        else
+          _text(_fitNote(note), 11.5),
         pw.SizedBox(height: 14),
         _label(strings.summary),
         for (final (line, color) in summary)
@@ -477,13 +480,36 @@ class PdfReport {
       ),
   ];
 
+  /// Monospace 7.5 pt characters that fit a body column (about 230 pt at
+  /// 4.5 pt each), with room to spare.
+  static const _bodyColumnChars = 46;
+
+  /// Characters of an 11.5 pt note per line beside the screenshot, counted
+  /// low, and the lines it may take there.
+  static const _noteChars = 52;
+  static const _noteLines = 14;
+
+  /// Long one-line texts: error and layout messages, routes. The HTML
+  /// report has them in full.
+  static const _messageChars = 400;
+  static const _routeChars = 200;
+
+  static String _fitNote(String note) {
+    final fit = fitLines(note, width: _noteChars, maxLines: _noteLines);
+    return fit.cut == 0 ? note : '${fit.text}…';
+  }
+
   static pw.Widget _unbreakable(pw.Widget child) => pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [pw.Expanded(child: child)],
   );
 
   pw.Widget _body(String label, String? body) {
-    final cut = body == null || body.isEmpty ? null : firstLines(prettyBody(body), maxBodyLines);
+    // Broken to the column width and capped, so the failed-call block,
+    // which never splits across pages, always fits on one.
+    final cut = body == null || body.isEmpty
+        ? null
+        : fitLines(prettyBody(body), width: _bodyColumnChars, maxLines: maxBodyLines);
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -540,10 +566,10 @@ class PdfReport {
           text: pw.TextSpan(
             style: _monoStyle(8.5, color: color),
             children: [
-              pw.TextSpan(text: message),
+              pw.TextSpan(text: _cut(message, _messageChars)),
               if (where.isNotEmpty)
                 pw.TextSpan(
-                  text: '   $where',
+                  text: '   ${_cut(where, _routeChars)}',
                   style: _monoStyle(8.5, color: _colors.muted),
                 ),
             ],
