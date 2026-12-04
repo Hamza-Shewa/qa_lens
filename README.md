@@ -13,9 +13,12 @@ Captures are saved on the device and survive restarts. From the list, one button
 
 ## Setup
 
+qa_lens is not on pub.dev yet: it needs tidy_log 0.3.0, which is not published. Until then, add it from a local checkout, with `tidy_log` checked out next to it:
+
 ```yaml
 dependencies:
-  qa_lens: ^0.1.0
+  qa_lens:
+    path: ../qa_lens
 ```
 
 ```dart
@@ -27,7 +30,7 @@ void main() {
 }
 ```
 
-That is all. You don't add a navigator observer, an HTTP interceptor or any setup in `MaterialApp`. When `enabled` is false, `QaLens` returns `child` unchanged and installs nothing.
+That is all. You don't add a navigator observer, an HTTP interceptor or any setup in `MaterialApp`. When `enabled` is false, `QaLens` shows nothing and installs nothing. Switching it on or off at run time keeps your app and its state.
 
 ### Options
 
@@ -37,9 +40,9 @@ That is all. You don't add a navigator observer, an HTTP interceptor or any setu
 | `redact` | `true` | Masks tokens, passwords, OTPs, card numbers and similar values before a capture is saved. Turn it off only for reports that stay inside the team; those reports then say **Secrets visible**. |
 | `pdfReport` | `true` | Offer the PDF report. |
 | `htmlReport` | `true` | Offer the HTML report. At least one of the two must be on; an assertion checks this. |
-| `duplicateWindow` | 1 s | Identical calls (same method, URL and body) this close together are flagged **possible duplicate**. |
+| `duplicateWindow` | 1 s | Identical calls this close together are flagged **possible duplicate**. Calls are compared on their method, URL and whole body before masking, so `?phone=111` and `?phone=222` are not flagged. |
 | `maxBodyBytes` | 64 KB | How much of each request and response body is kept. |
-| `captureImageRequests` | `false` | List image downloads with the other calls. When off, they are only counted. |
+| `captureImageRequests` | `false` | List image downloads with the other calls. When off, they are only counted. Either way, images never push other calls out of the log: when it is full, the oldest image goes first. |
 | `projectPackages` | from the app | Your package names, used to tell your widgets from those of dependencies when locating a layout error. Rarely needed. |
 | `showButton` | `true` | Hide the floating button and trigger captures yourself (see below). |
 | `locale` | device | Language of qa_lens's own screens: English or Arabic, with full right-to-left layout. |
@@ -65,17 +68,18 @@ Like `QaLens`, it defaults to debug builds only, and with `enabled: false` it do
 
 ## How it works
 
-- **HTTP.** qa_lens installs an `HttpOverrides` that wraps every `dart:io` `HttpClient`. Dio, package:http, Chopper, Retrofit and `NetworkImage` all use it, so they are captured with no interceptor. If your app already sets its own `HttpOverrides` (for example to accept a QA server's self-signed certificate), qa_lens creates its clients through yours, so your settings keep working. If you set yours later, qa_lens wraps it again.
+- **HTTP.** qa_lens installs an `HttpOverrides` that wraps every `dart:io` `HttpClient`. Dio, package:http, Chopper, Retrofit and `NetworkImage` all use it, so they are captured with no interceptor. If your app already sets its own `HttpOverrides` (for example to accept a QA server's self-signed certificate), qa_lens creates its clients through yours, so your settings keep working. If you set yours later, qa_lens wraps it again, and each request is still recorded once.
 - **Route.** On each capture qa_lens walks the element tree and joins every route on the navigator stack, nested navigators included. It uses `settings.name`, or the screen's widget type for unnamed routes. In `Router` apps (go_router, auto_route, beamer) it also records the current URL, query included; with `redact` on, secrets in that query are masked like any other. A dialog or sheet open at the time shows as `/home/ads/ad › Dialog`.
 - **Calls on this screen.** Each call is tagged with the route that was current when it started. A screen that is popped and pushed again starts with a clean list.
-- **Errors.** qa_lens chains `FlutterError.onError` and `PlatformDispatcher.onError`, and always calls the previous handler, so Crashlytics, Sentry or your logger still see every error.
+- **Errors.** qa_lens chains `FlutterError.onError` and `PlatformDispatcher.onError`, and always calls the previous handler, so Crashlytics, Sentry or your logger still see every error. If your app sets either handler after qa_lens started (a crash reporter set up late), qa_lens wraps the new one on the next frame.
 - **Storage.** JSON and PNG files go in the app's support folder under `qa_lens/`. On the web they are kept in memory.
+- **Options.** Changing an option while the app runs (from remote config, say) applies to the next capture.
 
 ## Reports
 
 Both reports list blockers first, then the newest captures.
 
-- **PDF:** a cover page with app, version, build mode, device, redaction state and totals, followed by a contents table with page numbers. Each capture gets a page with its screenshot, note, device, calls table, failed calls with their request and response, layout issues and errors. Bodies longer than 40 lines are shortened. Arabic text is shaped and laid out right to left.
+- **PDF:** a cover page with app, version, build mode, device, redaction state and totals, followed by a contents table with page numbers. Each capture gets a page with its screenshot, note, device, calls table, failed calls with their request and response, layout issues and errors. Bodies longer than 40 lines are shortened. Arabic is shaped in notes, bodies, routes and error messages: a line that starts with Arabic reads right to left, and a line that starts in Latin keeps its start on the left. Lines with Arabic in a body use the Arabic font rather than a monospace one. Emoji and CJK characters are not drawn in the PDF.
 - **HTML:** one offline file with everything in it. Filters cover blockers, failed calls and duplicates. Any request expands to show the full URL, query, headers and bodies, with copy buttons. The page has a light and a dark theme and prints cleanly.
 
 ## Privacy
@@ -95,11 +99,12 @@ The HTML report shows how many values were masked in each request. Reports are s
 
 - **Release builds:** Flutter reports no layout errors there. The report says that layout checks were unavailable.
 - **Native HTTP clients:** cronet_http, cupertino_http and gRPC are not captured. On the web nothing is captured, because the web has no `dart:io`. The report says when network capture is unavailable.
+- **Zoned overrides:** an HTTP client created inside `HttpOverrides.runZoned` uses that zone's overrides and is not captured.
 - **Navigation timing:** a call fired in the same frame as a navigation can be tagged to the new screen.
 - **HTML report fonts:** they are not embedded, so the page uses the viewer's system fonts. The PDF embeds IBM Plex Sans, IBM Plex Sans Arabic and JetBrains Mono.
 - **App size:** the bundled fonts add about 1.4 MB to the app, and the `enabled` flag cannot remove them.
 - **Icons:** qa_lens's icons come from the Material icon font, so the host app needs `uses-material-design: true`. Flutter's app template sets it by default.
-- **Build progress:** progress is counted per capture while screenshots are prepared. The final layout step shows a spinner without a count.
+- **Build progress:** progress is counted per capture while screenshots are prepared. While the document is then laid out, the label stays at its last count (for example "Generating PDF… 12/12"). Back is held until the report is ready.
 - **Predictive back:** while a qa_lens sheet or page is open, a back swipe closes it and leaves your app alone. This was checked on an Android 17 emulator, on a second screen and on the root screen. qa_lens pages close without the swipe preview animation. An app that claims the back swipe itself, outside Flutter's page transitions, is not held back.
 - **Tester name:** there is no tester-name setting yet, so the report's Tester field stays empty.
 
