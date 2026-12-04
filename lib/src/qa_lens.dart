@@ -1,0 +1,247 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:tidy_log/tidy_log.dart';
+
+import 'domain/capture_repository.dart';
+import 'network/call_record.dart';
+import 'platform/platform.dart';
+import 'qa_lens_config.dart';
+import 'qa_lens_controller.dart';
+import 'services/error_collector.dart';
+import 'services/route_resolver.dart';
+import 'ui/qa_lens_overlay.dart';
+
+/// Wrap the app with QaLens to capture any screen for a bug report:
+///
+/// ```dart
+/// runApp(QaLens(
+///   enabled: flavor == 'qa', // default: kDebugMode
+///   child: const MyApp(),    // MaterialApp, MaterialApp.router, GetMaterialApp…
+/// ));
+/// ```
+///
+/// A floating button captures the screen with its full route, a screenshot,
+/// the HTTP calls made on it, and its overflow and uncaught errors. The
+/// tester adds a note and a blocker flag; captures are saved on the device
+/// and shared as a PDF or HTML report. Nothing else needs wiring: no
+/// navigator observer and no HTTP interceptor.
+///
+/// When [enabled] is false QaLens builds [child] as it is and installs
+/// nothing.
+class QaLens extends StatefulWidget {
+  QaLens({
+    super.key,
+    required this.child,
+    this.enabled = kDebugMode,
+    bool redact = true,
+    bool pdfReport = true,
+    bool htmlReport = true,
+    Duration duplicateWindow = const Duration(seconds: 1),
+    int maxBodyBytes = CallLog.defaultBodyLimit,
+    bool captureImageRequests = false,
+    List<String>? projectPackages,
+    this.showButton = true,
+    this.locale,
+    @visibleForTesting this.repository,
+  }) : config = QaLensConfig(
+         redact: redact,
+         pdfReport: pdfReport,
+         htmlReport: htmlReport,
+         duplicateWindow: duplicateWindow,
+         maxBodyBytes: maxBodyBytes,
+         captureImageRequests: captureImageRequests,
+         projectPackages: projectPackages,
+       );
+
+  final Widget child;
+
+  /// Turns QaLens on. Defaults to debug builds; use a flavor check to turn
+  /// it on in QA builds too.
+  final bool enabled;
+
+  /// Show the floating button. Turn it off to trigger captures from your
+  /// own button with `QaLens.of(context).capture()`.
+  final bool showButton;
+
+  /// The language of qa_lens's own screens, English or Arabic. Defaults to
+  /// the device language.
+  final Locale? locale;
+
+  /// Where captures are kept. Defaults to files in the app's support folder
+  /// (memory on the web).
+  final CaptureRepository? repository;
+
+  final QaLensConfig config;
+
+  /// Captures HTTP clients created before `runApp`, such as a package:http
+  /// `Client()` built in `main()`. Call it as the first line of `main`; it is
+  /// only needed for clients made that early.
+  static void install() => installNetworkCapture(_sharedLog);
+
+  /// The controller of the nearest QaLens. Use it to start a capture or open
+  /// the list from your own UI. Without an enabled QaLens above, every call
+  /// on it does nothing.
+  static QaLensController of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_QaLensScope>()?.controller ?? _disabled;
+
+  static final _disabled = QaLensController.disabled();
+  static final CallLog _sharedLog = CallLog();
+
+  @override
+  State<QaLens> createState() => _QaLensState();
+}
+
+class _QaLensState extends State<QaLens> {
+  final _boundary = GlobalKey();
+  final _app = GlobalKey();
+  final _back = QaLensBackDispatcher();
+  _BackObserver? _backObserver;
+  ErrorCollector? _errors;
+  QaLensController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enabled) _start();
+  }
+
+  @override
+  void didUpdateWidget(QaLens old) {
+    super.didUpdateWidget(old);
+    if (widget.enabled != old.enabled) {
+      widget.enabled ? _start() : _stop();
+    } else if (widget.enabled) {
+      QaLens._sharedLog.bodyLimit = widget.config.maxBodyBytes;
+    }
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  void _start() {
+    // Registered before the app's own WidgetsApp (this initState runs before
+    // the child's), so a qa_lens sheet or page gets the back button first.
+    _backObserver = _BackObserver(_back);
+    WidgetsBinding.instance.addObserver(_backObserver!);
+
+    final routes = RouteResolver(() => _app.currentContext as Element?);
+    Object? currentRoute() => routes.resolve().current;
+
+    final log = QaLens._sharedLog
+      ..bodyLimit = widget.config.maxBodyBytes
+      ..currentRoute = currentRoute;
+    installNetworkCapture(log);
+    _capturing = true;
+    if (!_frameHook) {
+      _frameHook = true;
+      SchedulerBinding.instance.addPersistentFrameCallback(_keepNetworkCapture);
+    }
+
+    final errors = _errors = ErrorCollector(currentRoute: currentRoute, projectPackages: widget.config.projectPackages)
+      ..install();
+
+    _controller = QaLensController(
+      repository: widget.repository ?? defaultRepository(),
+      config: widget.config,
+      route: routes.resolveNow,
+      calls: log,
+      errors: errors,
+      screenshot: _screenshot,
+      networkCapture: networkCaptureSupported,
+    );
+    unawaited(_controller!.load());
+  }
+
+  /// An app that sets `HttpOverrides.global` after QaLens started (to accept
+  /// a QA server's certificate, say) is wrapped again on the next frame.
+  /// Persistent frame callbacks cannot be removed, so there is one for the
+  /// process and [_capturing] turns it off.
+  static void _keepNetworkCapture(Duration _) {
+    if (_capturing) installNetworkCapture(QaLens._sharedLog);
+  }
+
+  static bool _frameHook = false;
+  static bool _capturing = false;
+
+  void _stop() {
+    if (_backObserver case final observer?) WidgetsBinding.instance.removeObserver(observer);
+    _backObserver = null;
+    _capturing = false;
+    uninstallNetworkCapture();
+    QaLens._sharedLog.currentRoute = () => null;
+    QaLens._sharedLog.clear();
+    _errors?.uninstall();
+    _errors = null;
+    _controller?.dispose();
+    _controller = null;
+  }
+
+  Future<Uint8List?> _screenshot() async {
+    final boundary = _boundary.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary || !boundary.attached) return null;
+    try {
+      if (boundary.debugNeedsPaint) await SchedulerBinding.instance.endOfFrame;
+      if (!mounted) return null;
+      // At most 2x keeps a full screen around 1 MB as PNG.
+      final ratio = math.min(View.of(context).devicePixelRatio, 2.0);
+      final image = await boundary.toImage(pixelRatio: ratio);
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data?.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    } on Object catch (error, stack) {
+      TidyLog.w('Could not take the screenshot', tag: 'qa_lens', error: error, stackTrace: stack);
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (!widget.enabled || controller == null) return widget.child;
+    return _QaLensScope(
+      controller: controller,
+      child: Stack(
+        textDirection: TextDirection.ltr,
+        fit: StackFit.expand,
+        children: [
+          // Only the app is inside the screenshot; qa_lens's own layer is not.
+          RepaintBoundary(
+            key: _boundary,
+            child: KeyedSubtree(key: _app, child: widget.child),
+          ),
+          QaLensOverlay(controller: controller, back: _back, showButton: widget.showButton, locale: widget.locale),
+        ],
+      ),
+    );
+  }
+}
+
+class _QaLensScope extends InheritedWidget {
+  const _QaLensScope({required this.controller, required super.child});
+
+  final QaLensController controller;
+
+  @override
+  bool updateShouldNotify(_QaLensScope old) => !identical(old.controller, controller);
+}
+
+class _BackObserver with WidgetsBindingObserver {
+  _BackObserver(this._back);
+
+  final QaLensBackDispatcher _back;
+
+  @override
+  Future<bool> didPopRoute() => _back.handle();
+}

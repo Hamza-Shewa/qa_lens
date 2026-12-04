@@ -17,6 +17,27 @@ abstract class QaStrings {
 
   TextDirection get direction;
 
+  /// Month names for dates such as "4 Dec 2026".
+  List<String> get months;
+
+  static String _two(int v) => v.toString().padLeft(2, '0');
+
+  /// `14:38`
+  String time(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+
+  /// `14:38:12`
+  String timeWithSeconds(DateTime t) => '${time(t)}:${_two(t.second)}';
+
+  /// `14:38:11.402`, for when calls started.
+  String preciseTime(DateTime t) => '${timeWithSeconds(t)}.${t.millisecond.toString().padLeft(3, '0')}';
+
+  /// `4 Dec 2026 · 14:38:12`
+  String dateTime(DateTime t) => '${t.day} ${months[t.month - 1]} ${t.year} · ${timeWithSeconds(t)}';
+
+  /// `312 ms` or `1.4 s`.
+  String durationText(Duration d) =>
+      d.inMilliseconds < 1000 ? '${d.inMilliseconds} ms' : '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
   // Floating button
   String captureThisScreen(int captures);
   String get moveToOtherSide;
@@ -80,6 +101,9 @@ abstract class QaStrings {
   String get duration;
   String get pending;
   String get networkError;
+  String get requestHeadersLabel;
+  String get uncaughtError;
+  String get screenshot;
   String requestHeaders(int n);
   String queryParameters(int n);
   String get requestBody;
@@ -115,6 +139,9 @@ abstract class QaStrings {
 
 class QaStringsEn extends QaStrings {
   const QaStringsEn();
+
+  @override
+  List<String> get months => const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   static String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
@@ -237,6 +264,12 @@ class QaStringsEn extends QaStrings {
   @override
   String get networkError => 'Network error';
   @override
+  String get requestHeadersLabel => 'Request headers';
+  @override
+  String get uncaughtError => 'Uncaught error';
+  @override
+  String get screenshot => 'Screenshot';
+  @override
   String requestHeaders(int n) => 'Request headers · $n';
   @override
   String queryParameters(int n) => 'Query parameters · $n';
@@ -326,6 +359,22 @@ class QaStringsEn extends QaStrings {
 
 class QaStringsAr extends QaStrings {
   const QaStringsAr();
+
+  @override
+  List<String> get months => const [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
 
   /// "n plural" for 3 to 10, where the Arabic plural is right; "label: n"
   /// for the other counts, which would need the singular, dual or accusative.
@@ -450,6 +499,12 @@ class QaStringsAr extends QaStrings {
   String get pending => 'قيد التنفيذ';
   @override
   String get networkError => 'خطأ في الشبكة';
+  @override
+  String get requestHeadersLabel => 'ترويسات الطلب';
+  @override
+  String get uncaughtError => 'خطأ غير معالج';
+  @override
+  String get screenshot => 'لقطة الشاشة';
   @override
   String requestHeaders(int n) => 'ترويسات الطلب · $n';
   @override

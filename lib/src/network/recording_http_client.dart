@@ -15,7 +15,7 @@ class RecordingHttpClient implements HttpClient {
   /// A call that fails while connecting never gets a request object, so it
   /// is recorded from what the app asked for.
   Future<HttpClientRequest> _wrap(String method, Uri url, Future<HttpClientRequest> opening) => opening.then(
-    (request) => RecordingHttpClientRequest(request, log.start(request.method, request.uri)),
+    (request) => RecordingHttpClientRequest(request, log.start(method.toUpperCase(), url)),
     onError: (Object error, StackTrace stack) {
       log.start(method, url).markError(error);
       Error.throwWithStackTrace(error, stack);

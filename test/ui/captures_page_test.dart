@@ -1,0 +1,263 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/data/memory_capture_repository.dart';
+import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/qa_lens_config.dart';
+import 'package:qa_lens/src/qa_lens_controller.dart';
+import 'package:qa_lens/src/services/route_resolver.dart';
+import 'package:qa_lens/src/ui/captures_page.dart';
+import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:qa_lens/src/ui/theme/qa_lens_theme.dart';
+
+final t0 = DateTime(2026, 12, 4, 14, 38, 12);
+
+CapturedCall call(
+  int id, {
+  int? status = 200,
+  String path = '/api/ads',
+  Map<String, String> headers = const {},
+  String? body,
+  int? duplicateOf,
+  int run = 1,
+  int masked = 0,
+}) => CapturedCall(
+  id: id,
+  method: 'GET',
+  uri: Uri.parse('https://qa.example.com$path'),
+  startedAt: t0.add(Duration(milliseconds: id * 100)),
+  duration: const Duration(milliseconds: 120),
+  statusCode: status,
+  requestHeaders: headers,
+  responseBody: body,
+  duplicateOf: duplicateOf,
+  duplicateRun: run,
+  masked: masked,
+);
+
+CaptureDraft draft(
+  String id, {
+  required DateTime at,
+  String path = '/home',
+  List<CapturedCall> calls = const [],
+  bool redacted = true,
+}) => CaptureDraft(
+  id: id,
+  createdAt: at,
+  route: RouteInfo(path: path),
+  environment: CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true, redacted: redacted),
+  calls: calls,
+);
+
+void main() {
+  late QaLensController controller;
+
+  Future<void> pumpPage(WidgetTester tester, {Locale locale = const Locale('en'), bool redact = true}) async {
+    controller = QaLensController(
+      repository: MemoryCaptureRepository(),
+      config: QaLensConfig(redact: redact),
+      route: () => RouteSnapshot.empty,
+    );
+    await controller.load();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: QaLensTheme.of(Brightness.light),
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: const [QaStrings.delegate, ...GlobalMaterialLocalizations.delegates],
+        home: CapturesPage(
+          controller: controller,
+          reportButton: FilledButton(onPressed: () {}, child: const Text('Generate report')),
+        ),
+      ),
+    );
+  }
+
+  Future<void> seed(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await controller.save(draft('a', at: t0, path: '/login', calls: [call(1)]));
+      await controller.save(
+        draft(
+          'b',
+          at: t0.add(const Duration(minutes: 1)),
+          path: '/login/home/ads/ad',
+          calls: [
+            call(2, status: 500, headers: const {'Authorization': '***'}, masked: 1, body: '{"error":"boom"}'),
+            call(3, path: '/api/ads/8812'),
+            call(4, path: '/api/ads/8812', duplicateOf: 3, run: 2),
+          ],
+        ),
+        note: 'Price shows 0 LYD',
+        blocker: true,
+      );
+    });
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('empty: guidance and a way back, no report button or Clear all', (tester) async {
+    await pumpPage(tester);
+
+    expect(find.text('No captures yet'), findsOneWidget);
+    expect(find.text('Back to the app'), findsOneWidget);
+    expect(find.text('Clear all'), findsNothing);
+    expect(find.text('Generate report'), findsNothing);
+  });
+
+  testWidgets('cards show route, note, time, problems and the blocker chip, newest first', (tester) async {
+    await pumpPage(tester);
+    await seed(tester);
+
+    expect(find.text('2 captures'), findsOneWidget);
+    expect(find.text('1 blocker'), findsOneWidget);
+    expect(find.text('1 failed call'), findsOneWidget);
+    expect(find.text('Price shows 0 LYD'), findsOneWidget);
+    expect(find.text('No note'), findsOneWidget);
+    expect(find.text('14:39 · 3 calls'), findsOneWidget);
+    expect(find.text('1 failed'), findsOneWidget);
+    expect(find.text('Blocker'), findsOneWidget);
+    expect(find.text('1 possible duplicate'), findsOneWidget);
+    expect(find.text('Generate report'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('/login/home/ads/ad')).dy, lessThan(tester.getTopLeft(find.text('/login')).dy));
+  });
+
+  testWidgets('swipe to delete, then Undo brings the capture back', (tester) async {
+    await pumpPage(tester);
+    await seed(tester);
+
+    await tester.drag(find.text('/login'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pumpAndSettle();
+    expect(find.text('/login'), findsNothing);
+    expect(find.text('Capture deleted'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pumpAndSettle();
+    expect(find.text('/login'), findsOneWidget);
+    expect(controller.captures, hasLength(2));
+  });
+
+  testWidgets('Clear all asks first; Cancel keeps everything', (tester) async {
+    await pumpPage(tester);
+    await seed(tester);
+
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete all 2 captures?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(controller.captures, hasLength(2));
+
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pumpAndSettle();
+    expect(controller.captures, isEmpty);
+    expect(find.text('No captures yet'), findsOneWidget);
+  });
+
+  testWidgets('detail: a failed call opens to the full request, masked values counted', (tester) async {
+    await pumpPage(tester);
+    await seed(tester);
+
+    await tester.tap(find.text('Price shows 0 LYD'));
+    await tester.pumpAndSettle();
+    expect(find.text('HTTP calls · 3'), findsOneWidget);
+    expect(find.text('500 Server error'), findsOneWidget, reason: 'a section with a failed call starts open');
+    expect(find.text('Possible duplicate ×2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Show full request').first);
+    await tester.pumpAndSettle();
+    expect(find.text('GET https://qa.example.com/api/ads'), findsOneWidget);
+    expect(find.text('Authorization: ***'), findsOneWidget);
+    expect(find.text('Redaction on: 1 value shown as ***'), findsOneWidget);
+    expect(find.text('  "error": "boom"'), findsOneWidget, reason: 'JSON bodies are pretty-printed');
+
+    await tester.ensureVisible(find.text('Hide request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hide request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Authorization: ***'), findsNothing);
+  });
+
+  testWidgets('deleting from the detail goes back and offers Undo', (tester) async {
+    await pumpPage(tester);
+    await seed(tester);
+    await tester.tap(find.text('Price shows 0 LYD'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete capture'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Price shows 0 LYD'), findsNothing);
+    expect(find.text('Capture deleted'), findsOneWidget);
+    expect(controller.captures.single.route.path, '/login');
+  });
+
+  testWidgets('long bodies are cut at 20 lines until "Show all"', (tester) async {
+    await pumpPage(tester);
+    final lines = [for (var i = 0; i < 30; i++) 'line $i'].join('\n');
+    await tester.runAsync(
+      () => controller.save(
+        draft(
+          'c',
+          at: t0,
+          calls: [call(1, status: 404, body: lines)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No note'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Show full request'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('line 19'), findsOneWidget);
+    expect(find.text('line 20'), findsNothing);
+    await tester.ensureVisible(find.text('Show all 30 lines'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show all 30 lines'));
+    await tester.pumpAndSettle();
+    expect(find.text('line 29'), findsOneWidget);
+  });
+
+  testWidgets('redaction off: "Secrets visible" on the list and marked lines in the request', (tester) async {
+    await pumpPage(tester, redact: false);
+    await tester.runAsync(
+      () => controller.save(
+        draft(
+          'd',
+          at: t0,
+          redacted: false,
+          calls: [
+            call(1, status: 401, headers: const {'Authorization': 'Bearer abc'}),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Secrets visible'), findsOneWidget);
+    await tester.tap(find.text('No note'));
+    await tester.pumpAndSettle();
+    expect(find.text('Secrets visible'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show full request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Authorization: Bearer abc'), findsOneWidget);
+    expect(find.text('Redaction off: marked values are not masked'), findsOneWidget);
+  });
+
+  testWidgets('in Arabic the list reads right to left with Arabic counts', (tester) async {
+    await pumpPage(tester, locale: const Locale('ar'));
+    await seed(tester);
+
+    expect(find.text('اللقطات'), findsOneWidget);
+    expect(Directionality.of(tester.element(find.text('اللقطات'))), TextDirection.rtl);
+    expect(find.text('مسح الكل'), findsOneWidget);
+    expect(find.text('14:39 · 3 طلبات'), findsOneWidget);
+    expect(find.text('تكرارات محتملة: 1'), findsOneWidget);
+  });
+}
