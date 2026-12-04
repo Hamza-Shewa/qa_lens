@@ -1,23 +1,28 @@
 import 'dart:convert';
 
+import 'safe_query.dart';
+
 /// Counts the values a [Redactor] masked, for the "Redaction on: 2 values
 /// shown as ***" line.
 class MaskCounter {
   int count = 0;
 }
 
-/// Masks secrets in headers, query parameters and bodies before a call is
-/// saved or shared.
+/// Masks secrets in headers, query parameters, bodies, URLs and messages
+/// before a call is saved or shared.
 ///
 /// Keys are matched by word, so `accessToken`, `x-refresh-token`,
 /// `card_number` and `nationalId` are all caught without listing every
-/// spelling. The word lists cover netlens's defaults plus the ones the
-/// qa_lens design adds (otp, pin, phone, card, cvv, iban, national id).
+/// spelling. Trailing digits and a plural `s` are ignored (`password2`,
+/// `tokens`), and the long words in [keyParts] are found anywhere in a key
+/// (`refreshtoken`, `confirmpassword`). Masking a harmless value is
+/// preferred to missing a secret.
 class Redactor {
   const Redactor({
     this.headers = defaultHeaders,
     this.headerWords = defaultHeaderWords,
     this.keyWords = defaultKeyWords,
+    this.keyParts = defaultKeyParts,
     this.keys = defaultKeys,
     this.mask = '***',
     this.enabled = true,
@@ -38,17 +43,28 @@ class Redactor {
   };
 
   /// A header whose name contains one of these words is masked
-  /// (`x-auth-token`, `x-client-secret`).
+  /// (`x-auth-token`, `x-client-secret`). Headers are also checked against
+  /// the key words, so `X-OTP` and `X-Session-Id` are masked too.
   static const defaultHeaderWords = {'token', 'secret', 'apikey'};
 
-  /// A body or query key made of one of these words is masked
-  /// (`password`, `new_password`, `accessToken`, `card-number`).
+  /// A body, query or header key with one of these words is masked
+  /// (`password`, `new_password`, `accessToken`, `card-number`, `pins`).
   static const defaultKeyWords = {
     'password',
     'passwd',
     'pwd',
+    'pass',
+    'passcode',
+    'passphrase',
     'secret',
     'token',
+    'jwt',
+    'auth',
+    'authorization',
+    'credential',
+    'cookie',
+    'session',
+    'sid',
     'apikey',
     'otp',
     'pin',
@@ -64,12 +80,35 @@ class Redactor {
     'sig',
   };
 
+  /// A key whose letters contain one of these anywhere is masked, so
+  /// all-lowercase spellings such as `refreshtoken` or `cardnumber` are
+  /// caught. Only long words are here: `pin` would also match `shipping`.
+  static const defaultKeyParts = {
+    'password',
+    'passwd',
+    'passcode',
+    'passphrase',
+    'secret',
+    'token',
+    'apikey',
+    'accesskey',
+    'privatekey',
+    'authorization',
+    'credential',
+    'sessionid',
+    'cardnumber',
+    'phonenumber',
+    'mobilenumber',
+    'nationalid',
+  };
+
   /// Keys masked as a whole even though no word above matches.
   static const defaultKeys = {'key', 'api_key', 'nationalid', 'national_id', 'nid', 'ssn'};
 
   final Set<String> headers;
   final Set<String> headerWords;
   final Set<String> keyWords;
+  final Set<String> keyParts;
   final Set<String> keys;
   final String mask;
 
@@ -77,6 +116,7 @@ class Redactor {
   final bool enabled;
 
   static final _words = RegExp(r'[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])');
+  static final _trailingDigits = RegExp(r'\d+$');
 
   /// `accessToken` → [access, token]; `X-API-KEY` → [x, api, key].
   static List<String> words(String name) => [for (final m in _words.allMatches(name)) m[0]!.toLowerCase()];
@@ -85,37 +125,102 @@ class Redactor {
     if (!enabled) return false;
     final lower = name.toLowerCase();
     if (headers.contains(lower)) return true;
+    // CORS headers name other headers (`...-Allow-Credentials: true`), they
+    // never hold a secret themselves.
+    if (lower.startsWith('access-control-')) return false;
     final joined = words(name).join();
-    return headerWords.any(joined.contains);
+    return headerWords.any(joined.contains) || isSensitiveKey(name);
   }
 
+  /// Whether the value under [name] is masked. [name] may still be
+  /// URL-encoded, as in a form body (`user%5Bpassword%5D`).
   bool isSensitiveKey(String name) {
     if (!enabled) return false;
-    final lower = name.toLowerCase();
+    final decoded = name.contains('%') || name.contains('+') ? decodeQueryComponentSafely(name) : name;
+    final lower = decoded.toLowerCase();
     if (keys.contains(lower)) return true;
-    final parts = words(name);
-    if (parts.any(keyWords.contains)) return true;
+    final parts = words(decoded);
+    if (parts.any(_isKeyWord)) return true;
     final joined = parts.join();
-    return joined.contains('nationalid') || joined.contains('apikey') || joined.contains('accesstoken');
+    return keyParts.any(joined.contains);
+  }
+
+  /// `password2` → password, `tokens` → token.
+  bool _isKeyWord(String word) {
+    final base = word.replaceFirst(_trailingDigits, '');
+    if (keyWords.contains(base)) return true;
+    return base.length > 3 && base.endsWith('s') && keyWords.contains(base.substring(0, base.length - 1));
   }
 
   Map<String, String> redactHeaders(Map<String, String> values, [MaskCounter? counter]) => {
     for (final e in values.entries) e.key: isSensitiveHeader(e.key) ? _count(counter) : e.value,
   };
 
+  /// Masks secrets in every part of [uri]: the password in `user:pw@host`,
+  /// query and fragment parameters by key, and path segments that look like
+  /// a token (a JWT, or a long run of mixed letters and digits). Raw text is
+  /// worked on, so a bad percent-escape never throws.
   Uri redactUri(Uri uri, [MaskCounter? counter]) {
-    if (!enabled || !uri.hasQuery) return uri;
-    final query = uri.query
-        .split('&')
-        .map((pair) {
-          final eq = pair.indexOf('=');
-          if (eq < 0) return pair;
-          final name = Uri.decodeQueryComponent(pair.substring(0, eq));
-          if (!isSensitiveKey(name)) return pair;
-          return '${pair.substring(0, eq)}=${_count(counter)}';
-        })
-        .join('&');
-    return uri.replace(query: query);
+    if (!enabled) return uri;
+    var result = uri;
+    final userInfo = uri.userInfo;
+    if (userInfo.isNotEmpty) {
+      final colon = userInfo.indexOf(':');
+      // Without a colon the user part is often a token itself (`ghp_x@host`).
+      result = result.replace(
+        userInfo: colon < 0 ? _count(counter) : '${userInfo.substring(0, colon)}:${_count(counter)}',
+      );
+    }
+    final path = uri.path;
+    if (path.length >= _tokenMinLength) {
+      final segments = path.split('/');
+      var changed = false;
+      for (var i = 0; i < segments.length; i++) {
+        if (_looksLikeToken(segments[i])) {
+          segments[i] = _count(counter);
+          changed = true;
+        }
+      }
+      if (changed) result = result.replace(path: segments.join('/'));
+    }
+    if (uri.hasQuery) {
+      final query = _redactPairs(uri.query, counter);
+      if (query != uri.query) result = result.replace(query: query);
+    }
+    if (uri.hasFragment && uri.fragment.contains('=')) {
+      final fragment = _redactPairs(uri.fragment, counter);
+      if (fragment != uri.fragment) result = result.replace(fragment: fragment);
+    }
+    return result;
+  }
+
+  /// A router location such as `/reset?token=abc`, masked like a URL. Comes
+  /// back unchanged, character for character, when nothing is masked.
+  String? redactLocation(String? location) {
+    if (!enabled || location == null || location.isEmpty) return location;
+    final parsed = Uri.tryParse(location);
+    if (parsed == null) return _redactLoosePairs(location);
+    final counter = MaskCounter();
+    final redacted = redactUri(parsed, counter);
+    return counter.count == 0 ? location : '$redacted';
+  }
+
+  /// Masks secrets in free text such as an error or layout message: every
+  /// URL in it (as [redactUri] does), JWTs, and `"key": value`,
+  /// `key=value` and `<key>value</key>` pairs (as [redactText] does).
+  String redactMessage(String text) {
+    if (!enabled || text.isEmpty) return text;
+    final urls = text.replaceAllMapped(_urlInText, (m) {
+      var url = m[0]!;
+      final tail = _trailingPunctuation.firstMatch(url)?[0] ?? '';
+      url = url.substring(0, url.length - tail.length);
+      final parsed = Uri.tryParse(url);
+      if (parsed == null) return '${_redactLoosePairs(url)}$tail';
+      final counter = MaskCounter();
+      final redacted = redactUri(parsed, counter);
+      return '${counter.count == 0 ? url : redacted}$tail';
+    });
+    return redactText(urls.replaceAll(_jwtInText, mask));
   }
 
   /// Masks sensitive keys in a JSON or form body. Bodies cut short by the size
@@ -131,24 +236,146 @@ class Redactor {
     return redactText(body, counter);
   }
 
-  /// Masks `"key": value` and `key=value` pairs in any text, line by line
-  /// safe. Used for cut-off JSON, form bodies, and to find which lines of a
-  /// body hold a secret when redaction is off.
+  /// Masks `"key": value`, `key=value` and `<key>value</key>` pairs in any
+  /// text, line by line safe. Used for cut-off JSON, form and XML bodies, and
+  /// to find which lines of a body hold a secret when redaction is off. A
+  /// JSON array or object under a secret key is masked whole, up to its end
+  /// or the end of the text.
   String redactText(String text, [MaskCounter? counter]) {
     if (!enabled) return text;
-    return text
-        .replaceAllMapped(_jsonPair, (m) {
-          if (!isSensitiveKey(m[2]!)) return m[0]!;
-          return '${m[1]}"${_count(counter)}"';
-        })
+    return _redactJsonText(text, counter)
         .replaceAllMapped(_formPair, (m) {
           if (!isSensitiveKey(m[2]!)) return m[0]!;
           return '${m[1]}${m[2]}=${_count(counter)}';
+        })
+        .replaceAllMapped(_xmlElement, (m) {
+          if (m[3]!.trim().isEmpty || !isSensitiveKey(m[1]!)) return m[0]!;
+          return '<${m[1]}${m[2] ?? ''}>${_count(counter)}';
         });
   }
 
-  static final _jsonPair = RegExp(r'("((?:[^"\\]|\\.)*)"\s*:\s*)("(?:[^"\\]|\\.)*"?|[^,}\]\s]+)');
+  static final _jsonKey = RegExp(r'"((?:[^"\\]|\\.)*)"\s*:\s*');
   static final _formPair = RegExp(r'(^|&)([^=&\s]+)=[^&\s]*');
+  static final _loosePair = RegExp(r'([?&#;])([^=&#;\s]+)=([^&#;\s]*)');
+  static final _xmlElement = RegExp(r'<([A-Za-z_][\w.:-]*)(\s[^<>]*)?>([^<]*)');
+  static final _urlInText = RegExp(r'''[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>`]+''');
+  static final _trailingPunctuation = RegExp(r'[.,;:!?)\]}]+$');
+  static final _jwt = RegExp(r'^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$');
+  static final _jwtInText = RegExp(r'\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*');
+  static final _tokenChars = RegExp(r'^[A-Za-z0-9_-]+$');
+  static final _digit = RegExp('[0-9]');
+  static final _letter = RegExp('[A-Za-z]');
+  static const _tokenMinLength = 32;
+
+  /// A JWT, or at least 32 letters, digits, `-` and `_` with a run of 20 or
+  /// more mixed letters and digits. Readable slugs and UUIDs are kept: their
+  /// pieces between `-` are short.
+  static bool _looksLikeToken(String segment) {
+    if (_jwt.hasMatch(segment)) return true;
+    if (segment.length < _tokenMinLength || !_tokenChars.hasMatch(segment)) return false;
+    return segment
+        .split(RegExp('[-_]'))
+        .any((piece) => piece.length >= 20 && piece.contains(_digit) && piece.contains(_letter));
+  }
+
+  /// `a=1&token=x` → `a=1&token=***`. Keys are decoded safely.
+  String _redactPairs(String pairs, MaskCounter? counter) => pairs
+      .split('&')
+      .map((pair) {
+        final eq = pair.indexOf('=');
+        if (eq < 0) return pair;
+        final name = pair.substring(0, eq);
+        final value = pair.substring(eq + 1);
+        if (isSensitiveKey(name) || _jwt.hasMatch(value)) return '$name=${_count(counter)}';
+        return pair;
+      })
+      .join('&');
+
+  /// For text that does not parse as a URI: `?token=x` and `&token=x`.
+  String _redactLoosePairs(String text) => text.replaceAllMapped(_loosePair, (m) {
+    if (!isSensitiveKey(m[2]!)) return m[0]!;
+    return '${m[1]}${m[2]}=$mask';
+  });
+
+  /// The JSON text pass. Walks the `"key":` pairs left to right; a secret
+  /// key's value (string, number, array or object, even cut short) becomes
+  /// `"***"`. Other string values are skipped whole, so text inside them is
+  /// not read as keys; other arrays and objects are walked into.
+  String _redactJsonText(String text, MaskCounter? counter) {
+    final out = StringBuffer();
+    var copied = 0;
+    var pos = 0;
+    while (pos < text.length) {
+      final match = _jsonKey.allMatches(text, pos).firstOrNull;
+      if (match == null) break;
+      final start = match.end;
+      if (start >= text.length) break;
+      if (isSensitiveKey(match[1]!)) {
+        final end = _valueEnd(text, start);
+        final value = text.substring(start, end);
+        if (value.isNotEmpty && value != 'null') {
+          out
+            ..write(text.substring(copied, start))
+            ..write('"${_count(counter)}"');
+          copied = end;
+        }
+        pos = end > start ? end : start;
+      } else {
+        pos = text[start] == '"' ? _stringEnd(text, start) : start;
+      }
+    }
+    if (copied == 0) return text;
+    out.write(text.substring(copied));
+    return out.toString();
+  }
+
+  /// Where the JSON value starting at [start] ends (exclusive), or the end
+  /// of [text] when it was cut off.
+  static int _valueEnd(String text, int start) {
+    final first = text[start];
+    if (first == '"') return _stringEnd(text, start);
+    if (first == '{' || first == '[') {
+      var depth = 0;
+      var i = start;
+      while (i < text.length) {
+        final c = text[i];
+        if (c == '"') {
+          i = _stringEnd(text, i);
+          continue;
+        }
+        if (c == '{' || c == '[') {
+          depth++;
+        } else if (c == '}' || c == ']') {
+          depth--;
+          if (depth == 0) return i + 1;
+        }
+        i++;
+      }
+      return text.length;
+    }
+    var i = start;
+    while (i < text.length && !_primitiveEnd.contains(text[i])) {
+      i++;
+    }
+    return i;
+  }
+
+  static const _primitiveEnd = ',}] \n\r\t';
+
+  /// The index after the closing quote of the string opening at [start].
+  static int _stringEnd(String text, int start) {
+    var i = start + 1;
+    while (i < text.length) {
+      final c = text[i];
+      if (c == r'\') {
+        i += 2;
+        continue;
+      }
+      if (c == '"') return i + 1;
+      i++;
+    }
+    return text.length;
+  }
 
   Object? _redactJson(Object? value, MaskCounter? counter) => switch (value) {
     Map() => {

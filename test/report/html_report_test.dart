@@ -190,4 +190,28 @@ void main() {
     expect(jpeg.height, 975);
     expect(jpeg.bytes.sublist(0, 2), [0xFF, 0xD8]);
   });
+
+  test('a query with a bad percent-escape is shown raw, and the report is still built', () async {
+    final odd = CapturedCall(
+      id: 1,
+      method: 'GET',
+      uri: Uri.parse('https://qa.example.com/search?q=%E9&page=2&n%E9=1'),
+      startedAt: t,
+      duration: const Duration(milliseconds: 80),
+      statusCode: 200,
+    );
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [
+      ReportEntry(
+        Capture(
+          id: 'odd',
+          createdAt: t,
+          route: const RouteInfo(path: '/search'),
+          environment: env,
+          calls: [odd],
+        ),
+      ),
+    ]);
+
+    expect(page, contains('q: %E9\npage: 2\nn%E9: 1'));
+  });
 }

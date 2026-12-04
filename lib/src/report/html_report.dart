@@ -5,6 +5,7 @@ import 'dart:ui' as ui show TextDirection;
 import 'package:image/image.dart' as img;
 
 import '../domain/capture.dart';
+import '../network/safe_query.dart';
 import '../ui/l10n/qa_strings.dart';
 import 'html_assets.dart';
 import 'report_data.dart';
@@ -315,7 +316,7 @@ class HtmlReport {
         '<p class="dup-hint">${_icon('repeat')}${_e(s.duplicateHint(call.startedAt.difference(previous.startedAt)))}</p>',
       );
     }
-    final query = call.uri.queryParametersAll;
+    final query = queryParametersAllSafely(call.uri);
     out
       ..write('<div class="cols"><div><h5>${_e(s.request)}</h5>')
       ..write(_block('$id-rh', s.requestHeadersTitle, _headers(call.requestHeaders), count: call.requestHeaders.length))

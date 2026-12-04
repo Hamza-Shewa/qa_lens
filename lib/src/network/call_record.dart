@@ -80,10 +80,11 @@ class CallRecord {
 
   CapturedCall snapshot(Redactor redactor) {
     final masked = MaskCounter();
+    final shownUri = redactor.redactUri(uri, masked);
     return CapturedCall(
       id: id,
       method: method,
-      uri: redactor.redactUri(uri, masked),
+      uri: shownUri,
       startedAt: startedAt,
       duration: duration,
       statusCode: statusCode,
@@ -93,9 +94,21 @@ class CallRecord {
       responseHeaders: redactor.redactHeaders(responseHeaders, masked),
       responseBody: redactor.redactBody(_text(responseBody, responseContentType), masked),
       responseBodyTruncated: responseBody.truncated,
-      error: error,
+      error: _maskError(redactor, shownUri),
       masked: masked.count,
     );
+  }
+
+  /// The error text often names the URL (`HttpException: ..., uri = ...`):
+  /// the call's own URL is swapped for the masked one, then any other URL or
+  /// key/value secret in the text is masked too. Not added to the count: the
+  /// same values are already counted in the URL.
+  String? _maskError(Redactor redactor, Uri shownUri) {
+    final text = error;
+    if (text == null || !redactor.enabled) return text;
+    final raw = uri.toString();
+    final swapped = raw == shownUri.toString() ? text : text.replaceAll(raw, shownUri.toString());
+    return redactor.redactMessage(swapped);
   }
 
   static String? _text(BodyBuffer body, String? contentType) {

@@ -157,7 +157,7 @@ class QaLensController extends ChangeNotifier {
     return CaptureDraft(
       id: '${createdAt.microsecondsSinceEpoch}-${_seq++}',
       createdAt: createdAt,
-      route: snapshot.info,
+      route: _maskRoute(snapshot.info, redactor),
       environment: CaptureEnvironment(
         buildMode: CaptureEnvironment.current().buildMode,
         layoutChecks: kDebugMode,
@@ -169,10 +169,47 @@ class QaLensController extends ChangeNotifier {
       ),
       calls: calls,
       hiddenImageCalls: records.length - shown.length,
-      layoutIssues: current == null ? const [] : _errors?.layoutIssuesOn(current) ?? const [],
-      errors: current == null ? const [] : _errors?.errorsOn(current) ?? const [],
+      layoutIssues: [
+        for (final issue
+            in current == null ? const <LayoutIssue>[] : _errors?.layoutIssuesOn(current) ?? const <LayoutIssue>[])
+          _maskLayoutIssue(issue, redactor),
+      ],
+      errors: [
+        for (final error
+            in current == null ? const <CapturedError>[] : _errors?.errorsOn(current) ?? const <CapturedError>[])
+          _maskError(error, redactor),
+      ],
       screenshotPng: screenshot,
     );
+  }
+
+  /// The router URL can carry a secret in its query (`/reset?token=...`).
+  static RouteInfo _maskRoute(RouteInfo info, Redactor redactor) {
+    final path = redactor.redactLocation(info.path) ?? info.path;
+    final location = redactor.redactLocation(info.location);
+    return path == info.path && location == info.location ? info : RouteInfo(path: path, location: location);
+  }
+
+  /// Messages can quote a URL or a request (`GET https://...?token=...`).
+  static LayoutIssue _maskLayoutIssue(LayoutIssue issue, Redactor redactor) {
+    final message = redactor.redactMessage(issue.message);
+    return message == issue.message
+        ? issue
+        : LayoutIssue(
+            kind: issue.kind,
+            message: message,
+            firstSeen: issue.firstSeen,
+            location: issue.location,
+            widget: issue.widget,
+            count: issue.count,
+          );
+  }
+
+  static CapturedError _maskError(CapturedError error, Redactor redactor) {
+    final message = redactor.redactMessage(error.message);
+    return message == error.message
+        ? error
+        : CapturedError(message: message, time: error.time, stack: error.stack, count: error.count);
   }
 
   Future<Capture?> save(CaptureDraft draft, {String? note, bool blocker = false}) async {

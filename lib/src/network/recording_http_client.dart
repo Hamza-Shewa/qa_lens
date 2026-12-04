@@ -12,66 +12,94 @@ class RecordingHttpClient implements HttpClient {
   final HttpClient _inner;
   final CallLog log;
 
-  /// A call that fails while connecting never gets a request object, so it
-  /// is recorded from what the app asked for.
-  Future<HttpClientRequest> _wrap(String method, Uri url, Future<HttpClientRequest> opening) => opening.then(
-    (request) => RecordingHttpClientRequest(request, log.start(method.toUpperCase(), url)),
-    onError: (Object error, StackTrace stack) {
-      log.start(method, url).markError(error);
-      Error.throwWithStackTrace(error, stack);
-    },
-  );
+  /// The call is recorded before the connection is opened, so a call still
+  /// connecting shows as pending, a connect failure belongs to the screen it
+  /// started on, and the time includes DNS, connect and TLS. A call that
+  /// fails while connecting never gets a request object, so it is recorded
+  /// from what the app asked for.
+  Future<HttpClientRequest> _wrap(String method, Uri url, Future<HttpClientRequest> Function() open) {
+    final record = log.start(method.toUpperCase(), url);
+    final Future<HttpClientRequest> opening;
+    try {
+      opening = open();
+    } catch (error) {
+      // Thrown before any connection, such as an unsupported scheme.
+      record.markError(error);
+      rethrow;
+    }
+    return opening.then(
+      (request) => RecordingHttpClientRequest(request, record),
+      onError: (Object error, StackTrace stack) {
+        record.markError(error);
+        Error.throwWithStackTrace(error, stack);
+      },
+    );
+  }
 
-  static Uri _url(String host, int port, String path) => Uri(scheme: 'http', host: host, port: port, path: path);
+  /// The URL that `open(method, host, port, path)` asks for. [path] may carry
+  /// a query and a fragment (`/y?token=x`): they are split off as
+  /// dart:io's own client does, so the query is read and masked as one.
+  static Uri _url(String host, int port, String path) {
+    final hash = path.indexOf('#');
+    final beforeHash = hash < 0 ? path : path.substring(0, hash);
+    final question = beforeHash.indexOf('?');
+    return Uri(
+      scheme: 'http',
+      host: host,
+      port: port,
+      path: question < 0 ? beforeHash : beforeHash.substring(0, question),
+      query: question < 0 ? null : beforeHash.substring(question + 1),
+    );
+  }
 
   @override
   Future<HttpClientRequest> open(String method, String host, int port, String path) =>
-      _wrap(method, _url(host, port, path), _inner.open(method, host, port, path));
+      _wrap(method, _url(host, port, path), () => _inner.open(method, host, port, path));
 
   @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) => _wrap(method, url, _inner.openUrl(method, url));
+  Future<HttpClientRequest> openUrl(String method, Uri url) => _wrap(method, url, () => _inner.openUrl(method, url));
 
   @override
   Future<HttpClientRequest> get(String host, int port, String path) =>
-      _wrap('GET', _url(host, port, path), _inner.get(host, port, path));
+      _wrap('GET', _url(host, port, path), () => _inner.get(host, port, path));
 
   @override
-  Future<HttpClientRequest> getUrl(Uri url) => _wrap('GET', url, _inner.getUrl(url));
+  Future<HttpClientRequest> getUrl(Uri url) => _wrap('GET', url, () => _inner.getUrl(url));
 
   @override
   Future<HttpClientRequest> post(String host, int port, String path) =>
-      _wrap('POST', _url(host, port, path), _inner.post(host, port, path));
+      _wrap('POST', _url(host, port, path), () => _inner.post(host, port, path));
 
   @override
-  Future<HttpClientRequest> postUrl(Uri url) => _wrap('POST', url, _inner.postUrl(url));
+  Future<HttpClientRequest> postUrl(Uri url) => _wrap('POST', url, () => _inner.postUrl(url));
 
   @override
   Future<HttpClientRequest> put(String host, int port, String path) =>
-      _wrap('PUT', _url(host, port, path), _inner.put(host, port, path));
+      _wrap('PUT', _url(host, port, path), () => _inner.put(host, port, path));
 
   @override
-  Future<HttpClientRequest> putUrl(Uri url) => _wrap('PUT', url, _inner.putUrl(url));
+  Future<HttpClientRequest> putUrl(Uri url) => _wrap('PUT', url, () => _inner.putUrl(url));
 
   @override
   Future<HttpClientRequest> delete(String host, int port, String path) =>
-      _wrap('DELETE', _url(host, port, path), _inner.delete(host, port, path));
+      _wrap('DELETE', _url(host, port, path), () => _inner.delete(host, port, path));
 
   @override
-  Future<HttpClientRequest> deleteUrl(Uri url) => _wrap('DELETE', url, _inner.deleteUrl(url));
+  Future<HttpClientRequest> deleteUrl(Uri url) => _wrap('DELETE', url, () => _inner.deleteUrl(url));
 
   @override
   Future<HttpClientRequest> patch(String host, int port, String path) =>
-      _wrap('PATCH', _url(host, port, path), _inner.patch(host, port, path));
+      _wrap('PATCH', _url(host, port, path), () => _inner.patch(host, port, path));
 
   @override
-  Future<HttpClientRequest> patchUrl(Uri url) => _wrap('PATCH', url, _inner.patchUrl(url));
+  Future<HttpClientRequest> patchUrl(Uri url) => _wrap('PATCH', url, () => _inner.patchUrl(url));
 
   @override
   Future<HttpClientRequest> head(String host, int port, String path) =>
-      _wrap('HEAD', _url(host, port, path), _inner.head(host, port, path));
+      _wrap('HEAD', _url(host, port, path), () => _inner.head(host, port, path));
 
   @override
-  Future<HttpClientRequest> headUrl(Uri url) => _wrap('HEAD', url, _inner.headUrl(url));
+  Future<HttpClientRequest> headUrl(Uri url) => _wrap('HEAD', url, () => _inner.headUrl(url));
 
   @override
   bool get autoUncompress => _inner.autoUncompress;

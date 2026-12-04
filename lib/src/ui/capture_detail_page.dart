@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/capture.dart';
 import '../network/redactor.dart';
+import '../network/safe_query.dart';
 import 'l10n/qa_strings.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
@@ -422,7 +423,7 @@ class _RequestPanel extends StatelessWidget {
     final strings = QaStrings.of(context);
     final colors = QaColors.of(context);
     final text = Theme.of(context).textTheme;
-    final query = call.uri.queryParametersAll;
+    final query = queryParametersAllSafely(call.uri);
     final statusColor = colors.status(call.failed ? (call.statusCode ?? 599) : call.statusCode).text;
 
     List<_Line> headerLines(Map<String, String> headers) => [

@@ -64,7 +64,7 @@ QaLens.install();
 ## How it works
 
 - **HTTP.** qa_lens installs an `HttpOverrides` that wraps every `dart:io` `HttpClient`. Dio, package:http, Chopper, Retrofit and `NetworkImage` all use it, so they are captured with no interceptor. If your app already sets its own `HttpOverrides` (for example to accept a QA server's self-signed certificate), qa_lens creates its clients through yours, so your settings keep working. If you set yours later, qa_lens wraps it again.
-- **Route.** On each capture qa_lens walks the element tree and joins every route on the navigator stack, nested navigators included. It uses `settings.name`, or the screen's widget type for unnamed routes. In `Router` apps (go_router, auto_route, beamer) it also records the current URL, query included. A dialog or sheet open at the time shows as `/home/ads/ad › Dialog`.
+- **Route.** On each capture qa_lens walks the element tree and joins every route on the navigator stack, nested navigators included. It uses `settings.name`, or the screen's widget type for unnamed routes. In `Router` apps (go_router, auto_route, beamer) it also records the current URL, query included; with `redact` on, secrets in that query are masked like any other. A dialog or sheet open at the time shows as `/home/ads/ad › Dialog`.
 - **Calls on this screen.** Each call is tagged with the route that was current when it started. A screen that is popped and pushed again starts with a clean list.
 - **Errors.** qa_lens chains `FlutterError.onError` and `PlatformDispatcher.onError`, and always calls the previous handler, so Crashlytics, Sentry or your logger still see every error.
 - **Storage.** JSON and PNG files go in the app's support folder under `qa_lens/`. On the web they are kept in memory.
@@ -80,9 +80,14 @@ Both reports list blockers first, then the newest captures.
 
 With `redact: true` (the default), values are masked as `***` **before** they are written to disk. The values masked are:
 - authorization, cookie, API-key and CSRF headers
-- any header or body key containing a word such as `token`, `secret`, `password`, `otp`, `pin`, `phone`, `card`, `iban` or `signature`
+- any header, query, form, JSON or XML key made of a word such as `token`, `secret`, `password`, `otp`, `pin`, `phone`, `card`, `iban`, `session`, `jwt` or `signature`, including plurals and numbered keys (`tokens`, `password2`)
+- any key that contains a long word such as `password`, `token`, `secret` or `cardnumber` anywhere, so `refreshtoken` is masked too
+- the password in `user:password@host`, key/value pairs in a URL fragment (`#access_token=…`), and token-like path segments
+- URLs and secrets in a call's error text, and in error and layout messages
 
-The report shows how many values were masked in each request. Reports are shared only when the tester chooses to share them.
+Masking errs on the side of hiding: an ordinary key such as `X-Mobile-App-Version` may be masked too. Not masked: stack traces, JSON stored inside a string value, XML attributes, and tokens under ordinary keys.
+
+The HTML report shows how many values were masked in each request. Reports are shared only when the tester chooses to share them.
 
 ## Known limits
 

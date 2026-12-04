@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,7 +9,7 @@ import 'package:qa_lens/src/network/call_record.dart';
 import 'package:qa_lens/src/network/qa_http_overrides.dart';
 import 'package:qa_lens/src/network/redactor.dart';
 
-/// A real local server: GET /json, POST /echo, /big (5000 bytes), /image, /fail (500).
+/// A real local server: GET /json, POST /echo, /big (5000 bytes), /image, /drop (connection cut), /fail (500).
 Future<HttpServer> startServer() async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.listen((request) async {
@@ -27,6 +28,10 @@ Future<HttpServer> startServer() async {
       case '/image':
         response.headers.contentType = ContentType('image', 'png');
         response.add([137, 80, 78, 71]);
+      case '/drop':
+        final socket = await response.detachSocket(writeHeaders: false);
+        socket.destroy();
+        return;
       case '/fail':
         response.statusCode = 500;
         response.headers.contentType = ContentType.text;
@@ -202,5 +207,68 @@ void main() {
     expect(call.requestHeaders['authorization'], '***');
     expect(call.requestBody, '{"user":"sam","password":"***"}');
     expect(call.responseBody, isNot(contains('hunter2')));
+  });
+
+  test('finding 2: a dropped connection is recorded without the secret in its error text', () async {
+    await expectLater(http.get(base.resolve('/drop?token=SECRET&page=2')), throwsA(isA<Object>()));
+
+    final record = log.records.single;
+    expect(record.error, contains('token=SECRET'), reason: 'the raw error does carry the URL');
+    final call = record.snapshot(const Redactor());
+    expect(call.error, isNot(contains('SECRET')));
+    expect(call.error, contains('/drop?token=***&page=2'));
+    expect(call.uri.query, 'token=***&page=2');
+  });
+
+  test('finding 4: host/port/path calls keep the query apart from the path, so it is masked', () async {
+    final client = HttpClient();
+    final response = await (await client.get(base.host, base.port, '/json?token=X&page=1')).close();
+    final body = await utf8.decoder.bind(response).join();
+    client.close();
+
+    expect(body, '{"ok":true}', reason: 'the server still sees /json');
+    final record = log.records.single;
+    expect(record.uri.path, '/json');
+    expect(record.uri.query, 'token=X&page=1');
+    expect(record.snapshot(const Redactor()).uri.query, 'token=***&page=1');
+  });
+
+  test('finding 9: a call still connecting is already in the log, as pending', () async {
+    final client = HttpClient()
+      ..connectionFactory = (uri, proxyHost, proxyPort) async =>
+          ConnectionTask.fromSocket(Completer<Socket>().future, () {});
+    unawaited(client.getUrl(base.resolve('/json?page=3')).then<void>((_) {}, onError: (Object _) {}));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    final record = log.records.single;
+    expect(record.method, 'GET');
+    expect(record.uri.query, 'page=3');
+    expect(record.duration, isNull);
+    expect(record.snapshot(Redactor.none).pending, isTrue);
+    client.close(force: true);
+  });
+
+  test('finding 9: a connect failure belongs to the screen it started on and counts the wait', () async {
+    final login = Object();
+    final home = Object();
+    final socket = Completer<Socket>();
+    final client = HttpClient()
+      ..connectionFactory = (uri, proxyHost, proxyPort) async => ConnectionTask.fromSocket(socket.future, () {});
+
+    log.currentRoute = () => login;
+    final opening = client.getUrl(base.resolve('/json'));
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    log.currentRoute = () => home;
+    socket.completeError(const SocketException('Connection refused'));
+    await expectLater(opening, throwsA(isA<SocketException>()));
+    client.close(force: true);
+
+    expect(log.records, hasLength(1));
+    expect(log.callsOn(login), hasLength(1));
+    expect(log.callsOn(home), isEmpty);
+    final record = log.records.single;
+    expect(record.method, 'GET');
+    expect(record.error, contains('Connection refused'));
+    expect(record.duration, greaterThanOrEqualTo(const Duration(milliseconds: 30)));
   });
 }
