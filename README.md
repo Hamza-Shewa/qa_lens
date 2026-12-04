@@ -107,4 +107,4 @@ flutter run
 
 ## Licence
 
-See `LICENSE`. The bundled fonts are under the SIL Open Font License; see `assets/fonts/OFL-*.txt`.
+MIT, see `LICENSE`. The bundled fonts are under the SIL Open Font License; see `assets/fonts/OFL-*.txt`.
