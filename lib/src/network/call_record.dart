@@ -116,7 +116,12 @@ class CallRecord {
 /// The calls the app made, newest last, each tagged with the screen it
 /// started on.
 class CallLog {
-  CallLog({this.maxCalls = 500, this.bodyLimit = 2048});
+  /// Bodies are kept up to [bodyLimit] bytes each (64 KB by default) so the
+  /// expanded request and the HTML report can show them whole; the PDF
+  /// shortens them on its own. [maxCalls] bounds the memory used.
+  CallLog({this.maxCalls = 300, this.bodyLimit = defaultBodyLimit});
+
+  static const defaultBodyLimit = 64 * 1024;
 
   final int maxCalls;
   int bodyLimit;

@@ -50,6 +50,8 @@ class CapturedCall {
     this.responseBody,
     this.responseBodyTruncated = false,
     this.error,
+    this.duplicateOf,
+    this.duplicateRun = 1,
   });
 
   final int id;
@@ -69,6 +71,36 @@ class CapturedCall {
 
   /// The exception text when the call failed without a response.
   final String? error;
+
+  /// The id of the first call in a run of identical calls made back to back,
+  /// when this call repeats it. Null for the first call and for calls that
+  /// are not repeats. See `markDuplicates`.
+  final int? duplicateOf;
+
+  /// How many identical calls the run this call belongs to has (1 when the
+  /// call is not part of a run).
+  final int duplicateRun;
+
+  /// A repeat of the call just before it: possibly sent twice by mistake.
+  bool get possibleDuplicate => duplicateOf != null;
+
+  CapturedCall markedDuplicate({int? of, required int run}) => CapturedCall(
+    id: id,
+    method: method,
+    uri: uri,
+    startedAt: startedAt,
+    duration: duration,
+    statusCode: statusCode,
+    requestHeaders: requestHeaders,
+    requestBody: requestBody,
+    requestBodyTruncated: requestBodyTruncated,
+    responseHeaders: responseHeaders,
+    responseBody: responseBody,
+    responseBodyTruncated: responseBodyTruncated,
+    error: error,
+    duplicateOf: of,
+    duplicateRun: run,
+  );
 
   /// True when the call had not finished when the screen was captured.
   bool get pending => duration == null && error == null;
@@ -90,6 +122,8 @@ class CapturedCall {
     'responseBody': responseBody,
     'responseBodyTruncated': responseBodyTruncated,
     'error': error,
+    'duplicateOf': duplicateOf,
+    'duplicateRun': duplicateRun,
   };
 
   factory CapturedCall.fromJson(Map<String, Object?> json) {
@@ -108,6 +142,8 @@ class CapturedCall {
       responseBody: json['responseBody'] as String?,
       responseBodyTruncated: json['responseBodyTruncated'] as bool? ?? false,
       error: json['error'] as String?,
+      duplicateOf: json['duplicateOf'] as int?,
+      duplicateRun: json['duplicateRun'] as int? ?? 1,
     );
   }
 }
@@ -212,7 +248,12 @@ class CapturedError {
 /// rather than show an empty section as if nothing went wrong.
 @immutable
 class CaptureEnvironment {
-  const CaptureEnvironment({required this.buildMode, required this.layoutChecks, required this.networkCapture});
+  const CaptureEnvironment({
+    required this.buildMode,
+    required this.layoutChecks,
+    required this.networkCapture,
+    this.redacted = true,
+  });
 
   /// `debug`, `profile` or `release`.
   final String buildMode;
@@ -223,7 +264,11 @@ class CaptureEnvironment {
   /// False on the web, where there is no `dart:io` HttpClient to wrap.
   final bool networkCapture;
 
-  static CaptureEnvironment get current => CaptureEnvironment(
+  /// Whether secrets (tokens, passwords, API keys) were masked before the
+  /// capture was saved. Reports say so when they were not.
+  final bool redacted;
+
+  static CaptureEnvironment current({bool redacted = true}) => CaptureEnvironment(
     buildMode: kDebugMode
         ? 'debug'
         : kProfileMode
@@ -231,18 +276,22 @@ class CaptureEnvironment {
         : 'release',
     layoutChecks: kDebugMode,
     networkCapture: !kIsWeb,
+    redacted: redacted,
   );
 
   Map<String, Object?> toJson() => {
     'buildMode': buildMode,
     'layoutChecks': layoutChecks,
     'networkCapture': networkCapture,
+    'redacted': redacted,
   };
 
   factory CaptureEnvironment.fromJson(Map<String, Object?> json) => CaptureEnvironment(
     buildMode: json['buildMode'] as String? ?? 'unknown',
     layoutChecks: json['layoutChecks'] as bool? ?? false,
     networkCapture: json['networkCapture'] as bool? ?? false,
+    // Older captures were always masked.
+    redacted: json['redacted'] as bool? ?? true,
   );
 }
 
@@ -283,6 +332,10 @@ class Capture {
   final bool hasScreenshot;
 
   int get failedCalls => calls.where((c) => c.failed).length;
+
+  /// Calls flagged as possible duplicates (repeats only, not the first call
+  /// of each run).
+  int get possibleDuplicates => calls.where((c) => c.possibleDuplicate).length;
 
   Capture copyWith({String? note, bool? blocker, bool? hasScreenshot}) => Capture(
     id: id,

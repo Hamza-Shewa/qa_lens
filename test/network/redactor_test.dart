@@ -42,6 +42,13 @@ void main() {
     expect(buffer.truncated, isTrue);
   });
 
+  test('by default a 5 KB body is kept whole, so it can be shown in full', () {
+    final log = CallLog();
+    final record = log.start('GET', Uri.parse('https://x/big'))..responseBody.add(List.filled(5000, 120));
+    expect(record.responseBody.truncated, isFalse);
+    expect(record.snapshot(Redactor.none).responseBody, hasLength(5000));
+  });
+
   test('the call log keeps at most maxCalls, dropping the oldest', () {
     final log = CallLog(maxCalls: 2);
     for (var i = 0; i < 3; i++) {

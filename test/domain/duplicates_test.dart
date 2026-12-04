@@ -1,0 +1,82 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/duplicates.dart';
+
+final t0 = DateTime.utc(2026, 12, 4, 10);
+
+CapturedCall call(int id, int ms, {String method = 'GET', String path = '/ads', String? body}) => CapturedCall(
+  id: id,
+  method: method,
+  uri: Uri.parse('https://qa.example.com$path'),
+  startedAt: t0.add(Duration(milliseconds: ms)),
+  requestBody: body,
+);
+
+void main() {
+  test('the same call twice within the window: the second is a possible duplicate', () {
+    final result = markDuplicates([call(1, 0), call(2, 300)]);
+
+    expect(result[0].possibleDuplicate, isFalse);
+    expect(result[0].duplicateRun, 2);
+    expect(result[1].possibleDuplicate, isTrue);
+    expect(result[1].duplicateOf, 1);
+    expect(result[1].duplicateRun, 2);
+  });
+
+  test('the same call again after the window is not flagged', () {
+    final result = markDuplicates([call(1, 0), call(2, 1500)]);
+    expect(result.where((c) => c.possibleDuplicate), isEmpty);
+    expect(result.every((c) => c.duplicateRun == 1), isTrue);
+  });
+
+  test('exactly at the window edge still counts', () {
+    expect(markDuplicates([call(1, 0), call(2, 1000)])[1].possibleDuplicate, isTrue);
+  });
+
+  test('a run is chained: each repeat is measured from the one before', () {
+    final result = markDuplicates([call(1, 0), call(2, 800), call(3, 1600)]);
+
+    expect(result.map((c) => c.duplicateOf), [null, 1, 1]);
+    expect(result.map((c) => c.duplicateRun), [3, 3, 3]);
+  });
+
+  test('a different method, URL or body is a different call', () {
+    final result = markDuplicates([
+      call(1, 0),
+      call(2, 100, method: 'POST'),
+      call(3, 200, path: '/ads?page=2'),
+      call(4, 300, body: '{"a":1}'),
+      call(5, 400, body: '{"a":2}'),
+    ]);
+    expect(result.where((c) => c.possibleDuplicate), isEmpty);
+  });
+
+  test('other calls in between do not break a run', () {
+    final result = markDuplicates([call(1, 0), call(2, 100, path: '/me'), call(3, 200)]);
+    expect(result[2].duplicateOf, 1);
+    expect(result[1].possibleDuplicate, isFalse);
+  });
+
+  test('the window can be changed', () {
+    final calls = [call(1, 0), call(2, 1500)];
+    expect(markDuplicates(calls, window: const Duration(seconds: 2))[1].possibleDuplicate, isTrue);
+  });
+
+  test('the original order is kept even when calls are out of time order', () {
+    final result = markDuplicates([call(2, 300), call(1, 0)]);
+    expect(result.map((c) => c.id), [2, 1]);
+    expect(result[0].duplicateOf, 1);
+  });
+
+  test('the capture counts its possible duplicates and they survive JSON', () {
+    final capture = Capture(
+      id: 'c',
+      createdAt: t0,
+      route: RouteInfo.unknown,
+      environment: CaptureEnvironment.current(),
+      calls: markDuplicates([call(1, 0), call(2, 10), call(3, 20)]),
+    );
+    expect(capture.possibleDuplicates, 2);
+    expect(Capture.fromJson(capture.toJson()).calls.map((c) => c.duplicateOf), [null, 1, 1]);
+  });
+}

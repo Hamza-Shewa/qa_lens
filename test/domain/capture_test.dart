@@ -74,7 +74,7 @@ void main() {
       id: 'x',
       createdAt: DateTime.utc(2026),
       route: RouteInfo.unknown,
-      environment: CaptureEnvironment.current,
+      environment: CaptureEnvironment.current(),
     );
     expect(capture.blocker, isFalse);
   });
