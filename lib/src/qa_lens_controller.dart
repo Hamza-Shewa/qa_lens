@@ -113,6 +113,11 @@ class QaLensController extends ChangeNotifier {
   final RouteSnapshot Function() _route;
   final CallLog? _calls;
   final ErrorCollector? _errors;
+
+  /// The collector this controller reads errors from, for tests.
+  @visibleForTesting
+  ErrorCollector? get debugErrors => _errors;
+
   final Future<Uint8List?> Function() _screenshot;
   final ({String? screen, String? locale, bool? darkMode}) Function() _device;
   final bool _networkCapture;

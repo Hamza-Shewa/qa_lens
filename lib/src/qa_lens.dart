@@ -161,6 +161,7 @@ class _QaLensState extends State<QaLens> {
     final errors = _errors = _liveErrors = ErrorCollector(
       currentRoute: currentRoute,
       projectPackages: widget.config.projectPackages,
+      afterBuild: _afterBuild,
     )..install();
 
     _controller = QaLensController(

@@ -24,6 +24,7 @@ class ErrorCollector {
     this.projectPackages,
     this.maxEntries = 200,
     DateTime Function()? clock,
+    this.afterBuild = _never,
   }) : _clock = clock ?? DateTime.now;
 
   final Object? Function() _currentRoute;
@@ -33,6 +34,15 @@ class ErrorCollector {
   List<String>? projectPackages;
   final int maxEntries;
   final DateTime Function() _clock;
+
+  /// Runs `then` once the frame being built is done and returns true, or
+  /// returns false when no frame is being built. An error thrown while a new
+  /// screen is built (its `build`, `initState`, first layout) happens before
+  /// that screen is in place, so it is filed after the frame, against the
+  /// screen it broke. Set by the wrapper, like [CallLog.afterBuild].
+  bool Function(void Function() then) afterBuild;
+
+  static bool _never(void Function() then) => false;
 
   final _layout = <_Entry<LayoutIssue>>[];
   final _errors = <_Entry<CapturedError>>[];
@@ -193,6 +203,11 @@ class ErrorCollector {
   }
 
   void _add<T>(List<_Entry<T>> list, T value, {required bool Function(T a, T b) sameAs, required T Function(T) bump}) {
+    void file() => _file(list, value, sameAs: sameAs, bump: bump);
+    if (!afterBuild(file)) file();
+  }
+
+  void _file<T>(List<_Entry<T>> list, T value, {required bool Function(T a, T b) sameAs, required T Function(T) bump}) {
     final route = _currentRoute();
     for (final entry in list) {
       if (entry.onSame(route) && sameAs(entry.value, value)) {

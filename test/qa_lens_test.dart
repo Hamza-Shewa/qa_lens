@@ -351,6 +351,41 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets("after a cancelled back swipe, the app's page can pop again once qa_lens is closed", (tester) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.pushNamed('/ads');
+    await tester.pumpAndSettle();
+    await capture(tester);
+
+    await swipeBack(tester, commit: false);
+    await tester.tap(find.text('Save capture'));
+    await tester.pumpAndSettle();
+    expect(find.text('New capture'), findsNothing);
+
+    expect(await appNavigator.currentState!.maybePop(), isTrue, reason: "the app's page is no longer held");
+    await tester.pumpAndSettle();
+    expect(find.text('Home page'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets("a back swipe over qa_lens leaves the app's first route alone", (tester) async {
+    await tester.pumpWidget(app());
+    await capture(tester);
+    final home = ModalRoute.of(tester.element(find.text('Home page')))!;
+    expect(home.popDisposition, RoutePopDisposition.bubble);
+
+    await swipeBack(
+      tester,
+      commit: false,
+      during: () => expect(
+        home.popDisposition,
+        RoutePopDisposition.bubble,
+        reason: 'a first route has no swipe of its own to hold back',
+      ),
+    );
+    await unmount(tester);
+  });
+
   testWidgets('a long press opens the captures list', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
@@ -574,6 +609,28 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('options changed after start take effect: projectPackages reach the error collector', (tester) async {
+    late QaLensController controller;
+    Widget build(List<String> packages) => QaLens(
+      repository: repository,
+      projectPackages: packages,
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) {
+            controller = QaLens.of(context);
+            return const Text('Home page');
+          },
+        ),
+      ),
+    );
+    await tester.pumpWidget(build(['shop']));
+    expect(controller.debugErrors!.projectPackages, ['shop']);
+
+    await tester.pumpWidget(build(['shop', 'shop_ui']));
+    expect(controller.debugErrors!.projectPackages, ['shop', 'shop_ui']);
+    await unmount(tester);
+  });
+
   testWidgets('turning QaLens on or off keeps the app and its state', (tester) async {
     Widget plain({bool enabled = true}) => QaLens(
       enabled: enabled,
@@ -605,6 +662,50 @@ void main() {
     expect(find.text('1 HTTP call'), findsOneWidget);
     await unmount(tester);
   });
+
+  testWidgets("an error in a new screen's first build belongs to that screen", (tester) async {
+    await tester.pumpWidget(app());
+    appNavigator.currentState!.push(MaterialPageRoute<void>(builder: (_) => const _BreaksOnOpen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNotNull);
+
+    try {
+      await capture(tester);
+      await tester.tap(find.text('Save capture'));
+      await tester.pumpAndSettle();
+      final saved = (await repository.loadAll()).single;
+      expect(saved.layoutIssues.map((i) => i.message), ['A RenderFlex overflowed by 7 pixels on the bottom.']);
+    } finally {
+      await unmount(tester);
+    }
+  });
+}
+
+/// Reports an overflow while its first frame is built, as a screen does
+/// when its layout breaks the moment it opens.
+class _BreaksOnOpen extends StatefulWidget {
+  const _BreaksOnOpen();
+
+  @override
+  State<_BreaksOnOpen> createState() => _BreaksOnOpenState();
+}
+
+class _BreaksOnOpenState extends State<_BreaksOnOpen> {
+  bool _reported = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_reported) {
+      _reported = true;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: FlutterError('A RenderFlex overflowed by 7 pixels on the bottom.'),
+          library: 'rendering library',
+        ),
+      );
+    }
+    return const Scaffold(body: Text('Broken page'));
+  }
 }
 
 /// Starts a call as it opens, like most screens that load their data.

@@ -17,6 +17,7 @@ First release.
 - Failures are shown, not just logged: a capture or save that fails says so, the capture sheet comes back with the note for a retry, and the list says when saved captures could not be read.
 - Repeated identical calls are flagged as possible duplicates (`duplicateWindow`).
 - Masking also covers one-time codes, JWTs under any key, headers ending in `Key`, ID and account numbers, name/value pairs that name a secret, and URLs in `Location`, `Referer` and `Link` headers. Large escaped bodies are masked in linear time.
+- Errors thrown while a new screen is first built belong to that screen.
 - PDF: a character no bundled font has is drawn as `?`, so no note, body or route can stop the report.
 - Reports:
   - PDF summary and all-inclusive offline HTML; each can be turned on or off (`pdfReport`, `htmlReport`)

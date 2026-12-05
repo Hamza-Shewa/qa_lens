@@ -110,7 +110,9 @@ void main() {
         earlierCalls++;
         return true;
       };
+      final earlier = PlatformDispatcher.instance.onError;
       final collector = ErrorCollector(currentRoute: () => route)..install();
+      expect(PlatformDispatcher.instance.onError, isNot(same(earlier)));
 
       final handled = PlatformDispatcher.instance.onError!(StateError('boom'), StackTrace.current);
 
@@ -119,6 +121,7 @@ void main() {
       expect(collector.errorsOn(route).single.message, 'Bad state: boom');
       expect(collector.errorsOn(route).single.stack, isNotEmpty);
       collector.uninstall();
+      expect(PlatformDispatcher.instance.onError, same(earlier), reason: "uninstall puts the app's handler back");
     });
 
     test('with no earlier handler they stay unhandled', () {

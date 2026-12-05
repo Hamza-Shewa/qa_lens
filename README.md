@@ -105,7 +105,7 @@ The HTML report shows how many values were masked in each request. Reports are s
 - **Release builds:** Flutter reports no layout errors there. The report says that layout checks were unavailable.
 - **Native HTTP clients:** cronet_http, cupertino_http and gRPC are not captured. On the web nothing is captured, because the web has no `dart:io`. The report says when network capture is unavailable.
 - **Zoned overrides:** an HTTP client created inside `HttpOverrides.runZoned` uses that zone's overrides and is not captured.
-- **Navigation timing:** a call fired in the same frame as a navigation can be tagged to the new screen.
+- **Navigation timing:** a call fired, or an error thrown, in the same frame as a navigation is tagged to the new screen.
 - **HTML report fonts:** they are not embedded, so the page uses the viewer's system fonts. The PDF embeds IBM Plex Sans, IBM Plex Sans Arabic and JetBrains Mono.
 - **App size:** the bundled fonts add about 1.4 MB to the app, and the `enabled` flag cannot remove them.
 - **Icons:** qa_lens's icons come from the Material icon font, so the host app needs `uses-material-design: true`. Flutter's app template sets it by default.
