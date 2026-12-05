@@ -141,9 +141,31 @@ void main() {
     });
 
     test('ordinary keys are still kept', () {
-      for (final key in ['id', 'title', 'page', 'pages', 'ids', 'name', 'status', 'address', 'shipping', 'company']) {
+      for (final key in [
+        'id',
+        'title',
+        'page',
+        'pages',
+        'ids',
+        'name',
+        'status',
+        'address',
+        'shipping',
+        'company',
+        'userId',
+        'accountId',
+        'code',
+      ]) {
         expect(redactor.isSensitiveKey(key), isFalse, reason: key);
       }
+      // Error codes and ordinary ids survive both the JSON pass and the
+      // text pass for cut-off bodies.
+      const body =
+          '{"code":404,"error":{"code":"NOT_FOUND","status":500},"accountId":"acc_1","userId":7,'
+          '"title":"Ad","page":2,"items":["a","b"]}';
+      expect(redactor.redactBody(body), body);
+      expect(redactor.redactBody('$body,"bio":"lo'), '$body,"bio":"lo');
+      expect(redactor.redactBody('code=404&page=2'), 'code=***&page=2', reason: 'a code parameter is always masked');
     });
 
     test('the same spellings are masked in JSON, query and form bodies', () {
@@ -257,6 +279,188 @@ void main() {
       expect(redactor.redactLocation('/ads/8812?tab=info'), '/ads/8812?tab=info');
       expect(redactor.redactLocation(null), isNull);
       expect(Redactor.none.redactLocation('/reset?token=abc'), '/reset?token=abc');
+    });
+  });
+
+  group('review 2, finding 2: escaped JSON in a body', () {
+    // Server-rendered HTML with JSON pushed into a script: every `\"` used
+    // to start a scan to the end of the string (quadratic).
+    String escapedPage(int size) {
+      final unit = r'\"a\":\"b\",';
+      return '<script>self.push("${unit * (size ~/ unit.length)}")</script>';
+    }
+
+    test('a 64 KB body of escaped JSON is masked in well under a second', () {
+      final body = escapedPage(64 * 1024);
+      final watch = Stopwatch()..start();
+      final masked = redactor.redactBody(body);
+      watch.stop();
+      expect(masked, body);
+      expect(watch.elapsedMilliseconds, lessThan(500));
+    });
+
+    test('a secret next to the escaped JSON is still masked, and fast', () {
+      final page = escapedPage(64 * 1024);
+      final body = '<html>$page<script>window.cfg = {"user":"sam","password":"x"};</script></html>';
+      final watch = Stopwatch()..start();
+      final masked = redactor.redactBody(body);
+      watch.stop();
+      expect(masked, '<html>$page<script>window.cfg = {"user":"sam","password":"***"};</script></html>');
+      expect(watch.elapsedMilliseconds, lessThan(500));
+    });
+
+    test('the text pass still finds keys after a stray quote', () {
+      expect(
+        redactor.redactText('it is 5" long, {"password":"x","user":"sam"}'),
+        'it is 5" long, {"password":"***","user":"sam"}',
+      );
+    });
+  });
+
+  group('review 2, finding 4: header values that hold a URL', () {
+    test('Location, Referer and Link keep their path but lose the token', () {
+      final counter = MaskCounter();
+      final masked = redactor.redactHeaders({
+        'Location': 'https://a.com/cb?access_token=SECRET1&state=ok',
+        'Referer': 'https://a.com/reset?token=SECRET2',
+        'Link': '<https://a.com/p?api_key=SECRET3&page=2>; rel="next"',
+        'Content-Location': '/reset?token=SECRET4&step=2',
+        'Access-Control-Allow-Origin': 'https://app.example.com',
+        'Accept': 'json',
+      }, counter);
+      expect(masked, {
+        'Location': 'https://a.com/cb?access_token=***&state=ok',
+        'Referer': 'https://a.com/reset?token=***',
+        'Link': '<https://a.com/p?api_key=***&page=2>; rel="next"',
+        'Content-Location': '/reset?token=***&step=2',
+        'Access-Control-Allow-Origin': 'https://app.example.com',
+        'Accept': 'json',
+      });
+      expect(counter.count, 4);
+    });
+
+    test('Redactor.none keeps header values that hold a URL', () {
+      expect(Redactor.none.redactHeaders({'Location': 'https://a.com/cb?token=S'}), {
+        'Location': 'https://a.com/cb?token=S',
+      });
+    });
+  });
+
+  group('review 2, finding 5: secret names and shapes', () {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
+
+    test('OTP keys are masked; a bare code only when it looks like one', () {
+      for (final key in ['verificationCode', 'smsCode', 'totp', 'mfaCode', 'twoFactorCode', 'otp_code']) {
+        expect(redactor.isSensitiveKey(key), isTrue, reason: key);
+      }
+      expect(
+        redactor.redactBody('{"phone":"0911","code":"482913","n":{"code":"A1B2C3"},"x":{"code":482913}}'),
+        '{"phone":"***","code":"***","n":{"code":"***"},"x":{"code":"***"}}',
+      );
+      expect(
+        redactor.redactBody('{"code":404,"e":{"code":"NOT_FOUND"},"c":{"code":"ABCD"},"d":{"code":"12"}}'),
+        '{"code":404,"e":{"code":"NOT_FOUND"},"c":{"code":"ABCD"},"d":{"code":"12"}}',
+      );
+      // The same in a cut-off body.
+      expect(
+        redactor.redactBody('{"code":"482913","e":{"code":"NOT_FOUND"},"s":404,"x":{"code":482913},"b":"lo'),
+        '{"code":"***","e":{"code":"NOT_FOUND"},"s":404,"x":{"code":"***"},"b":"lo',
+      );
+      expect(
+        redactor.redactBody('{"verificationCode":"1234","smsCode":"5678"}'),
+        '{"verificationCode":"***","smsCode":"***"}',
+      );
+    });
+
+    test('code in an OAuth callback URL is masked', () {
+      final uri = redactor.redactUri(Uri.parse('https://a.com/cb?code=4%2F0AXabc&state=ok'));
+      expect(uri.query, 'code=***&state=ok');
+      expect(redactor.redactLocation('/cb?code=4%2F0AX&state=ok'), '/cb?code=***&state=ok');
+    });
+
+    test('a JWT under an ordinary key is masked, in parsed and cut-off JSON', () {
+      expect(
+        redactor.redactBody('{"refresh":"$jwt","access":"$jwt","list":["$jwt","ok"],"user":"sam"}'),
+        '{"refresh":"***","access":"***","list":["***","ok"],"user":"sam"}',
+      );
+      expect(
+        redactor.redactBody('{"refresh":"$jwt","list":["$jwt","ok"],"user":"sam","bio":"lo'),
+        '{"refresh":"***","list":["***","ok"],"user":"sam","bio":"lo',
+      );
+    });
+
+    test('a header whose last word is key is masked', () {
+      expect(
+        redactor.redactHeaders({
+          'Ocp-Apim-Subscription-Key': 'k1',
+          'X-Functions-Key': 'k2',
+          'X-Goog-Api-Key': 'k3',
+          'Idempotency-Key': '3f1c',
+          'Keep-Alive': 'timeout=5',
+          'X-Trace': jwt,
+        }),
+        {
+          'Ocp-Apim-Subscription-Key': '***',
+          'X-Functions-Key': '***',
+          'X-Goog-Api-Key': '***',
+          'Idempotency-Key': '3f1c',
+          'Keep-Alive': 'timeout=5',
+          'X-Trace': '***',
+        },
+      );
+    });
+
+    test('ID-style keys are masked; plain ids are kept', () {
+      for (final key in [
+        'idNumber',
+        'id_number',
+        'civil_id',
+        'civilId',
+        'passportNumber',
+        'passport_no',
+        'account_number',
+        'accountNumber',
+        'accountnumber',
+        'securityAnswer',
+        'seed',
+        'seedPhrase',
+        'mnemonic',
+      ]) {
+        expect(redactor.isSensitiveKey(key), isTrue, reason: key);
+      }
+      for (final key in ['id', 'userId', 'accountId', 'account', 'orderNumber', 'number']) {
+        expect(redactor.isSensitiveKey(key), isFalse, reason: key);
+      }
+    });
+
+    test('name/value pairs naming a secret mask the value', () {
+      expect(
+        redactor.redactBody(
+          '[{"name":"password","value":"hunter2"},{"key":"otp","value":"1234"},{"name":"lang","value":"ar"}]',
+        ),
+        '[{"name":"password","value":"***"},{"key":"***","value":"***"},{"name":"lang","value":"ar"}]',
+      );
+      expect(redactor.redactBody('[{"value":"hunter2","Name":"password"}]'), '[{"value":"***","Name":"password"}]');
+      // Cut off: name before value is caught; another object in between stops it.
+      expect(
+        redactor.redactBody('[{"name":"password","value":"hunter2"},{"name":"lang"},{"value":"ar"},{"x":"lo'),
+        '[{"name":"password","value":"***"},{"name":"lang"},{"value":"ar"},{"x":"lo',
+      );
+      expect(
+        redactor.redactBody('[{"name":"password","type":"text"},{"value":"ar"},{"x":"lo'),
+        '[{"name":"password","type":"text"},{"value":"ar"},{"x":"lo',
+      );
+    });
+  });
+
+  group('review 2, finding 6: CORS headers', () {
+    test('Access-Control headers name other headers and are kept', () {
+      final headers = {
+        'Access-Control-Allow-Headers': 'Authorization, X-Api-Key',
+        'Access-Control-Expose-Headers': 'X-Session-Id, Set-Cookie',
+        'Access-Control-Allow-Credentials': 'true',
+      };
+      expect(redactor.redactHeaders(headers), headers);
     });
   });
 

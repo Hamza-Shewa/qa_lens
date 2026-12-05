@@ -90,8 +90,13 @@ With `redact: true` (the default), values are masked as `***` **before** they ar
 - any key that contains a long word such as `password`, `token`, `secret` or `cardnumber` anywhere, so `refreshtoken` is masked too
 - the password in `user:password@host`, key/value pairs in a URL fragment (`#access_token=…`), and token-like path segments
 - URLs and secrets in a call's error text, and in error and layout messages
+- one-time codes: keys such as `verificationCode`, `smsCode`, `mfaCode`, `twoFactorCode` and `totp`; a bare `code` when its value looks like a one-time code (4–10 digits, or letters and digits), and always as a URL or form parameter (OAuth `?code=`)
+- ID document and account numbers (`idNumber`, `civil_id`, `passportNumber`, `accountNumber`), `securityAnswer`, `seed` and `mnemonic`; plain `id`, `userId` and `accountId` are kept
+- any header whose last word is `Key` (`Ocp-Apim-Subscription-Key`, `X-Functions-Key`), except `Idempotency-Key`
+- URLs in header values (`Location`, `Referer`, `Link`, `Content-Location`), and JWTs anywhere in a header value or a JSON string
+- the value of a name/value pair that names a secret (`{"name":"password","value":"…"}`)
 
-Masking errs on the side of hiding: an ordinary key such as `X-Mobile-App-Version` may be masked too. Not masked: stack traces, JSON stored inside a string value, XML attributes, and tokens under ordinary keys.
+Masking errs on the side of hiding: an ordinary key such as `X-Mobile-App-Version` may be masked too, and so may an app error code of 4 or more digits under a bare `code` key. Not masked: stack traces, JSON stored inside a string value, XML attributes, tokens that are not JWTs under ordinary keys, and URLs inside JSON string values.
 
 The HTML report shows how many values were masked in each request. Reports are shared only when the tester chooses to share them.
 

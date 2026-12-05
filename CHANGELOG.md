@@ -16,6 +16,7 @@ First release.
 - `QaLens.install(enabled:)` for HTTP clients created before `runApp`; it does nothing when `enabled` is false.
 - Failures are shown, not just logged: a capture or save that fails says so, the capture sheet comes back with the note for a retry, and the list says when saved captures could not be read.
 - Repeated identical calls are flagged as possible duplicates (`duplicateWindow`).
+- Masking also covers one-time codes, JWTs under any key, headers ending in `Key`, ID and account numbers, name/value pairs that name a secret, and URLs in `Location`, `Referer` and `Link` headers. Large escaped bodies are masked in linear time.
 - Reports:
   - PDF summary and all-inclusive offline HTML; each can be turned on or off (`pdfReport`, `htmlReport`)
   - shared through the platform share sheet
