@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
 import '../ui/l10n/qa_strings.dart';
@@ -53,6 +54,7 @@ class PdfReport {
 
   /// The laid-out document, before it is written out.
   Future<pw.Document> document(ReportInfo info, Iterable<ReportEntry> entries) async {
+    _warned = false;
     final ordered = reportOrder(entries);
     final images = <pw.ImageProvider?>[
       for (final e in ordered)
@@ -494,9 +496,10 @@ class PdfReport {
   static const _messageChars = 400;
   static const _routeChars = 200;
 
-  static String _fitNote(String note) {
-    final fit = fitLines(_plain(note), width: _noteChars, maxLines: _noteLines);
-    return fit.cut == 0 ? note : '${fit.text}…';
+  String _fitNote(String note) {
+    final drawable = _drawable(note);
+    final fit = fitLines(drawable, width: _noteChars, maxLines: _noteLines);
+    return fit.cut == 0 ? drawable : _withEllipsis(fit.text);
   }
 
   static pw.Widget _unbreakable(pw.Widget child) => pw.Row(
@@ -509,7 +512,7 @@ class PdfReport {
     // which never splits across pages, always fits on one.
     final cut = body == null || body.isEmpty
         ? null
-        : fitLines(_plain(prettyBody(body)), width: _bodyColumnChars, maxLines: maxBodyLines);
+        : fitLines(_drawable(prettyBody(body)), width: _bodyColumnChars, maxLines: maxBodyLines);
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -558,10 +561,16 @@ class PdfReport {
   /// An error or layout message on one line, then where it happened. A
   /// message with Arabic is set as [_lines] says; the place stays as it is.
   pw.Widget _codeLine(String message, String where, ui.Color color) {
-    final text = _cut(_plain(message).replaceAll('\n', ' '), _messageChars);
-    final place = _cut(_plain(where).replaceAll('\n', ' '), _routeChars);
+    final text = _cut(_drawable(message).replaceAll('\n', ' '), _messageChars);
+    final place = _cut(_drawable(where).replaceAll('\n', ' '), _routeChars);
     final arabic = _arabic.hasMatch(text);
-    final rtl = arabic && _startsRightToLeft(text);
+    final textStyle = arabic ? _style(8.5, color: color, arabicFirst: true) : null;
+    final placeStyle = _monoStyle(8.5, color: _colors.muted);
+    // Each span is a piece of its own for the bidi step; if pdf would fail
+    // on either, the line is drawn left to right.
+    final rtlText = arabic && _startsRightToLeft(text) ? _forBidi(text, textStyle!) : null;
+    final rtlPlace = rtlText == null || place.isEmpty ? '' : _forBidi('   $place', placeStyle);
+    final rtl = rtlText != null && rtlPlace != null;
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 4),
       child: pw.Directionality(
@@ -577,15 +586,11 @@ class PdfReport {
                   text: !arabic
                       ? text
                       : rtl
-                      ? _bidiSafe(text)
+                      ? rtlText
                       : _visual(text),
-                  style: arabic ? _style(8.5, color: color, arabicFirst: true) : null,
+                  style: textStyle,
                 ),
-                if (place.isNotEmpty)
-                  pw.TextSpan(
-                    text: '   ${rtl ? _bidiSafe(place) : place}',
-                    style: _monoStyle(8.5, color: _colors.muted),
-                  ),
+                if (place.isNotEmpty) pw.TextSpan(text: rtl ? rtlPlace : '   $place', style: placeStyle),
               ],
             ),
           ),
@@ -700,7 +705,7 @@ class PdfReport {
   ///
   /// [fill] spans the full width, for text aligned to the report's side.
   pw.Widget _lines(String text, {required pw.TextStyle style, required pw.TextStyle arabic, bool fill = false}) {
-    final plain = _plain(text);
+    final plain = _drawable(text);
     if (!_arabic.hasMatch(plain)) return _line(plain, style, rtl: false, fill: fill);
     final lines = plain.split('\n');
     final drawn = [
@@ -708,7 +713,7 @@ class PdfReport {
         if (!_arabic.hasMatch(line))
           _line(line.isEmpty ? ' ' : line, style, rtl: false, fill: fill)
         else if (_startsRightToLeft(line))
-          _line(_bidiSafe(line), arabic, rtl: true, fill: fill)
+          _rightToLeft(line, arabic, fill: fill)
         else
           _line(_visual(line), arabic, rtl: false, fill: fill),
     ];
@@ -752,12 +757,13 @@ class PdfReport {
 
   /// One line in visual order, its Arabic letters joined: ready to draw
   /// left to right.
-  static String _visual(String line) {
+  String _visual(String line) {
     try {
       return String.fromCharCodes([
         for (final paragraph in bidi.BidiString.fromLogical(_bidiSafe(line)).paragraphs) ...paragraph.bidiText,
       ]);
-    } on Object {
+    } on Object catch (error) {
+      _cannotSetRightToLeft(error);
       return line;
     }
   }
@@ -766,7 +772,7 @@ class PdfReport {
     font: arabicFirst ? (bold ? _f.arabicBold : _f.arabic) : (bold ? _f.sansBold : _f.sans),
     fontNormal: arabicFirst ? _f.arabic : _f.sans,
     fontBold: arabicFirst ? _f.arabicBold : _f.sansBold,
-    fontFallback: arabicFirst ? [_f.latin, _f.latinBold] : _f.sansFallback,
+    fontFallback: arabicFirst ? _f.arabicFallback : _f.sansFallback,
     fontSize: size,
     lineSpacing: size * 0.3,
     color: _pdf(color ?? _colors.text),
@@ -774,7 +780,7 @@ class PdfReport {
 
   pw.TextStyle _monoStyle(double size, {ui.Color? color, bool medium = false}) => pw.TextStyle(
     font: medium ? _f.monoMedium : _f.mono,
-    fontFallback: [_f.latin, _f.arabic],
+    fontFallback: _f.monoFallback,
     fontSize: size,
     lineSpacing: size * 0.35,
     color: _pdf(color ?? _colors.text),
@@ -790,19 +796,167 @@ class PdfReport {
   /// "…" fails right-to-left text, see [_bidiSafe].
   static String _plain(String text) => text.replaceAll(_breaks, '\n');
 
+  /// What is drawn for a character that none of the fonts has. Every font
+  /// has "?"; only some have U+FFFD, and a character from another font
+  /// would split the line again, see [_forBidi].
+  static const _standIn = '?';
+
+  /// [text] as [_plain] makes it, with every character that none of the
+  /// bundled fonts has (emoji, CJK, most symbols) as [_standIn], so pdf never
+  /// splits a line for want of a glyph. An emoji sequence or a flag is one
+  /// stand-in; invisible characters that no font has (bidi controls,
+  /// variation selectors) are left out, and spaces become a plain space.
+  /// Which characters a font has comes from the font's own table.
+  String _drawable(String text) {
+    final runes = _plain(text).runes.toList();
+    final out = StringBuffer();
+    for (var i = 0; i < runes.length; i++) {
+      final rune = runes[i];
+      if (rune == 0x0A || rune == 0x09 || _f.drawable(rune)) {
+        out.writeCharCode(rune);
+      } else if (_invisible(rune)) {
+        continue;
+      } else if (_space.hasMatch(String.fromCharCode(rune))) {
+        out.write(' ');
+      } else {
+        out.write(_standIn);
+        if (_regional(rune) && i + 1 < runes.length && _regional(runes[i + 1])) i++;
+        // The rest of the emoji: its modifiers, and what a joiner adds.
+        while (i + 1 < runes.length) {
+          final next = runes[i + 1];
+          if (!_f.drawable(next) && _emojiPart(next)) {
+            i++;
+          } else if (next == 0x200D && i + 2 < runes.length && !_f.drawable(runes[i + 2])) {
+            i += 2;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+    return out.toString();
+  }
+
+  static final _space = RegExp(r'\s');
+
+  /// Default-ignorable characters (Unicode): never drawn as a glyph.
+  static bool _invisible(int rune) =>
+      rune == 0x00AD ||
+      rune == 0x034F ||
+      rune == 0x061C ||
+      (rune >= 0x115F && rune <= 0x1160) ||
+      (rune >= 0x17B4 && rune <= 0x17B5) ||
+      (rune >= 0x180B && rune <= 0x180F) ||
+      (rune >= 0x200B && rune <= 0x200F) ||
+      (rune >= 0x202A && rune <= 0x202E) ||
+      (rune >= 0x2060 && rune <= 0x206F) ||
+      rune == 0x3164 ||
+      (rune >= 0xFE00 && rune <= 0xFE0F) ||
+      rune == 0xFEFF ||
+      rune == 0xFFA0 ||
+      (rune >= 0xFFF0 && rune <= 0xFFF8) ||
+      (rune >= 0x1BCA0 && rune <= 0x1BCA3) ||
+      (rune >= 0x1D173 && rune <= 0x1D17A) ||
+      (rune >= 0xE0000 && rune <= 0xE0FFF);
+
+  static bool _regional(int rune) => rune >= 0x1F1E6 && rune <= 0x1F1FF;
+
+  /// What follows an emoji and belongs to it: a variation selector, a skin
+  /// tone, a keycap, or the tags of a subdivision flag.
+  static bool _emojiPart(int rune) =>
+      (rune >= 0xFE00 && rune <= 0xFE0F) ||
+      (rune >= 0x1F3FB && rune <= 0x1F3FF) ||
+      rune == 0x20E3 ||
+      (rune >= 0xE0020 && rune <= 0xE007F);
+
+  /// What pdf does not look up in a font, and so never splits a line at.
+  static const _pdfSpaces = {
+    0x09, 0x0A, 0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, //
+    0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x202F, 0x205F, 0x3000,
+  };
+
+  /// [line], ready for a right-to-left text in [style]; null when pdf would
+  /// fail on it.
+  ///
+  /// pdf runs a right-to-left text through the bidi package piece by piece:
+  /// it ends a piece at each character that the style's font does not have,
+  /// and draws that character alone, from a fallback font. The bidi package
+  /// fails on a piece that starts with a character such as "…", "½" or "ﬁ";
+  /// such a piece gets a space in front. A character drawn alone that it
+  /// fails on, such as "‼" in the Arabic face, cannot be helped that way.
+  String? _forBidi(String line, pw.TextStyle style) {
+    final font = style.font;
+    final out = StringBuffer();
+    final piece = <int>[];
+    Object? failure;
+
+    bool flush() {
+      if (piece.isEmpty) return true;
+      final text = String.fromCharCodes(piece);
+      piece.clear();
+      failure = _bidiFailure(text);
+      if (failure == null) {
+        out.write(text);
+      } else if (_bidiFailure(' $text') == null) {
+        out.write(' $text');
+        failure = null;
+      }
+      return failure == null;
+    }
+
+    for (final rune in line.runes) {
+      if (_pdfSpaces.contains(rune) || _f.has(font, rune)) {
+        piece.add(rune);
+        continue;
+      }
+      if (!flush()) break;
+      // A character no font has is drawn as a box, without the bidi step.
+      if (_f.drawable(rune)) failure = _bidiFailure(String.fromCharCode(rune));
+      if (failure != null) break;
+      out.writeCharCode(rune);
+    }
+    if (failure == null) flush();
+    if (failure == null) return out.toString();
+    _cannotSetRightToLeft(failure!);
+    return null;
+  }
+
+  /// A line that [_forBidi] cannot set right to left, drawn left to right:
+  /// in visual order if the bidi package takes the line as a whole, as it
+  /// is otherwise.
+  pw.Widget _rightToLeft(String line, pw.TextStyle style, {required bool fill}) {
+    final safe = _forBidi(line, style);
+    return safe != null
+        ? _line(safe, style, rtl: true, fill: fill)
+        : _line(_visual(line), style, rtl: false, fill: fill);
+  }
+
+  /// Whether a warning was logged for the document being made.
+  var _warned = false;
+
+  void _cannotSetRightToLeft(Object error) {
+    if (_warned) return;
+    _warned = true;
+    TidyLog.w('PDF report: a right-to-left line is drawn left to right', tag: 'qa_lens', error: error);
+  }
+
   /// The bidi package that pdf runs right-to-left text through fails on a
   /// line that starts with a character such as "…", "½" or "ﬁ". A tester's
   /// note can start that way, so such a line gets a leading space.
   static String _bidiSafe(String text) =>
       [for (final line in _plain(text).split('\n')) _bidiParses(line) ? line : ' $line'].join('\n');
 
-  static bool _bidiParses(String line) {
-    if (line.isEmpty) return true;
+  static bool _bidiParses(String line) => _bidiFailure(line) == null;
+
+  /// What the bidi package throws for [text], as pdf calls it; null when it
+  /// takes it.
+  static Object? _bidiFailure(String text) {
+    if (text.isEmpty) return null;
     try {
-      bidi.BidiString.fromLogical(line);
-      return true;
-    } on Object {
-      return false;
+      bidi.BidiString.fromLogical(text);
+      return null;
+    } on Object catch (error) {
+      return error;
     }
   }
 
@@ -811,11 +965,38 @@ class PdfReport {
   static String _pathOf(Uri uri) => uri.hasQuery ? '${uri.path}?${uri.query}' : (uri.path.isEmpty ? '/' : uri.path);
 
   /// Keeps one-line cells on one line; the full text is in the HTML report.
-  static String _cut(String text, int max) => text.length <= max ? text : '${text.substring(0, max - 1)}…';
+  /// [text], made [_drawable], cut to [max] characters (runes, not UTF-16
+  /// units), never between a letter and its marks or inside a sequence
+  /// joined by U+200D.
+  String _cut(String text, int max) {
+    final runes = _drawable(text).runes.toList();
+    if (runes.length <= max) return String.fromCharCodes(runes);
+    var end = max - 1;
+    while (end > 1 && (_attached(runes[end]) || runes[end - 1] == 0x200D)) {
+      end--;
+    }
+    return _withEllipsis(String.fromCharCodes(runes, 0, end));
+  }
+
+  static final _mark = RegExp(r'^\p{M}$', unicode: true);
+
+  /// Whether [rune] belongs to the character before it.
+  static bool _attached(int rune) => rune == 0x200D || _emojiPart(rune) || _mark.hasMatch(String.fromCharCode(rune));
+
+  /// [kept] and "…". A space comes between them after a character the
+  /// Arabic face does not have: pdf draws that one alone, and "…" would
+  /// start the next piece, see [_forBidi].
+  String _withEllipsis(String kept) {
+    if (kept.isEmpty) return '…';
+    return _f.has(_f.arabic, kept.runes.last) ? '$kept…' : '$kept …';
+  }
 }
 
 /// The embedded fonts for one report. In an Arabic report the Arabic face
 /// comes first so its Latin glyphs and shaping match the text around them.
+///
+/// Every style falls back on all three families, so a character that one
+/// of the fonts has is always drawn.
 class _Fonts {
   _Fonts(ReportFonts files, {required this._rtl})
     : latin = pw.Font.ttf(files[ReportFonts.sansRegular]),
@@ -823,7 +1004,19 @@ class _Fonts {
       arabic = pw.Font.ttf(files[ReportFonts.arabicRegular]),
       arabicBold = pw.Font.ttf(files[ReportFonts.arabicSemiBold]),
       mono = pw.Font.ttf(files[ReportFonts.monoRegular]),
-      monoMedium = pw.Font.ttf(files[ReportFonts.monoMedium]);
+      monoMedium = pw.Font.ttf(files[ReportFonts.monoMedium]) {
+    // The same table pdf looks a character up in (`isRuneSupported`).
+    for (final (font, file) in [
+      (latin, ReportFonts.sansRegular),
+      (latinBold, ReportFonts.sansSemiBold),
+      (arabic, ReportFonts.arabicRegular),
+      (arabicBold, ReportFonts.arabicSemiBold),
+      (mono, ReportFonts.monoRegular),
+      (monoMedium, ReportFonts.monoMedium),
+    ]) {
+      _runes[font] = TtfParser(files[file]).charToGlyphIndexMap.keys.toSet();
+    }
+  }
 
   final pw.Font latin;
   final pw.Font latinBold;
@@ -833,7 +1026,20 @@ class _Fonts {
   final pw.Font monoMedium;
   final bool _rtl;
 
+  /// The characters each font has a glyph for.
+  final _runes = Map<pw.Font, Set<int>>.identity();
+  late final Set<int> _any = {for (final runes in _runes.values) ...runes};
+
   pw.Font get sans => _rtl ? arabic : latin;
   pw.Font get sansBold => _rtl ? arabicBold : latinBold;
-  List<pw.Font> get sansFallback => _rtl ? [latin, latinBold] : [arabic, arabicBold];
+  List<pw.Font> get sansFallback => _rtl ? [latin, latinBold, mono] : [arabic, arabicBold, mono];
+  List<pw.Font> get arabicFallback => [latin, latinBold, mono];
+  List<pw.Font> get monoFallback => [latin, arabic];
+
+  /// Whether one of the fonts can draw [rune].
+  bool drawable(int rune) => _any.contains(rune);
+
+  /// Whether [font] itself has [rune]. False for a font that is not one of
+  /// these.
+  bool has(pw.Font? font, int rune) => _runes[font]?.contains(rune) ?? false;
 }
