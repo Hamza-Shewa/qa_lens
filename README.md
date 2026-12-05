@@ -16,12 +16,10 @@ Captures are saved on the device and survive restarts. From the list, one button
 
 ## Setup
 
-qa_lens is not on pub.dev yet: it needs tidy_log 0.3.0, which is not published. Until then, add it from a local checkout, with `tidy_log` checked out next to it:
+Add it to your app:
 
-```yaml
-dependencies:
-  qa_lens:
-    path: ../qa_lens
+```sh
+flutter pub add qa_lens
 ```
 
 ```dart

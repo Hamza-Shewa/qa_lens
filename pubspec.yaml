@@ -1,8 +1,6 @@
 name: qa_lens
 description: "One wrapper widget for QA builds: capture the screen, its full route, its HTTP calls and its overflow errors, add a note, and share everything as a PDF or HTML report."
 version: 0.1.0
-# Remove once tidy_log 0.3.0 is on pub.dev and the path dependency below is gone.
-publish_to: none
 repository: https://github.com/Hamza-Shewa/qa_lens
 topics:
   - qa
@@ -30,9 +28,7 @@ dependencies:
   path_provider: ^2.1.6
   pdf: ^3.13.1
   share_plus: ^13.3.1
-  # Switch to ^0.3.0 once tidy_log 0.3.0 (public TidyLog.locate) is on pub.dev.
-  tidy_log:
-    path: ../tidy_log
+  tidy_log: ^0.3.0
 
 dev_dependencies:
   flutter_test:
