@@ -163,7 +163,11 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
       review = await _push(captureSheetRoute(context, draft, onOpenCaptures: openCaptures, initial: review));
       if (review == null) return;
       try {
-        await widget.controller.save(draft, note: review.note, blocker: review.blocker);
+        // A marked-up screenshot replaces the captured one. The draft
+        // itself keeps the original, so a retry can still undo the marks.
+        final markup = review.markup;
+        final toSave = markup == null ? draft : draft.withScreenshot(markup.png);
+        await widget.controller.save(toSave, note: review.note, blocker: review.blocker);
         if (mounted) _showToast((s) => s.captureSaved);
         return;
       } on Object catch (error, stack) {

@@ -1,18 +1,25 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
 import 'l10n/qa_strings.dart';
+import 'markup/markup.dart';
+import 'markup/markup_page.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
 
 /// What the tester chose in the capture sheet.
 @immutable
 class CaptureReview {
-  const CaptureReview({this.note, this.blocker = false});
+  const CaptureReview({this.note, this.blocker = false, this.markup});
 
   final String? note;
   final bool blocker;
+
+  /// The marked-up screenshot, or null when the tester left it as it was.
+  final MarkupResult? markup;
 }
 
 /// The "New capture" sheet (design MASTER §5.2). Pops with a [CaptureReview]
@@ -65,6 +72,7 @@ class _CaptureSheetState extends State<CaptureSheet> {
   late final _note = TextEditingController(text: widget.initial?.note);
   final _scroll = ScrollController();
   late bool _blocker = widget.initial?.blocker ?? false;
+  late MarkupResult? _markup = widget.initial?.markup;
   bool _scrolled = false;
   double _dragOffset = 0;
 
@@ -87,13 +95,27 @@ class _CaptureSheetState extends State<CaptureSheet> {
 
   bool get _hasText => _note.text.trim().isNotEmpty;
 
-  void _save() => Navigator.of(context).pop(CaptureReview(note: _note.text, blocker: _blocker));
+  /// Something the tester would lose by leaving: a note or a mark-up.
+  bool get _dirty => _hasText || _markup != null;
+
+  void _save() => Navigator.of(context).pop(CaptureReview(note: _note.text, blocker: _blocker, markup: _markup));
+
+  /// Opens the editor on the screenshot as captured, with the marks made so
+  /// far, so they can still be undone.
+  Future<void> _markUp() async {
+    final original = widget.draft.screenshotPng;
+    if (original == null) return;
+    final result = await Navigator.of(context).push(markupRoute(original, marks: _markup?.marks ?? const []));
+    // Cancel keeps what was there; Done with no marks is the original again.
+    if (result == null || !mounted) return;
+    setState(() => _markup = result.marks.isEmpty ? null : result);
+  }
 
   /// Close, Discard and swipe down. They read the note directly rather than
   /// through PopScope, which only learns about new text on the next frame;
   /// PopScope covers back and the scrim.
   void _leave() {
-    if (_hasText) {
+    if (_dirty) {
       _confirmDiscard();
     } else {
       Navigator.of(context).pop();
@@ -107,7 +129,13 @@ class _CaptureSheetState extends State<CaptureSheet> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(strings.discardTitle),
-        content: Text(strings.discardBody),
+        content: Text(
+          !_hasText
+              ? strings.discardMarkupOnlyBody
+              : _markup != null
+              ? strings.discardNoteAndMarkupBody
+              : strings.discardBody,
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(strings.keepEditing)),
           TextButton(
@@ -139,7 +167,7 @@ class _CaptureSheetState extends State<CaptureSheet> {
     final draft = widget.draft;
 
     return PopScope<CaptureReview>(
-      canPop: !_hasText,
+      canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmDiscard();
       },
@@ -199,7 +227,11 @@ class _CaptureSheetState extends State<CaptureSheet> {
                         child: ExcludeSemantics(child: CodeBox(text: draft.route.display)),
                       ),
                       const SizedBox(height: 16),
-                      _Summary(draft: draft),
+                      _Summary(
+                        draft: draft,
+                        png: _markup?.png ?? draft.screenshotPng,
+                        onMarkUp: MarkupPage.canEdit(draft.screenshotPng) ? _markUp : null,
+                      ),
                       const SizedBox(height: 24),
                       TextField(
                         controller: _note,
@@ -252,9 +284,15 @@ class _CaptureSheetState extends State<CaptureSheet> {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({required this.draft});
+  const _Summary({required this.draft, required this.png, this.onMarkUp});
 
   final CaptureDraft draft;
+
+  /// The screenshot as it will be saved: marked up, or as captured.
+  final Uint8List? png;
+
+  /// Opens the mark-up editor; null when the screenshot cannot be edited.
+  final VoidCallback? onMarkUp;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +303,8 @@ class _Summary extends StatelessWidget {
     final duplicates = draft.calls.where((c) => c.possibleDuplicate).length;
     final overflows = draft.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
     final otherIssues = draft.layoutIssues.length - overflows;
-    final png = draft.screenshotPng;
+    final png = this.png;
+    final onMarkUp = this.onMarkUp;
 
     Widget line(IconData icon, Color color, String label, [List<Widget> chips = const []]) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -296,18 +335,49 @@ class _Summary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (png != null) ...[
-          ExcludeSemantics(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border.all(color: colors.border),
-                  borderRadius: BorderRadius.circular(6),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The thumbnail opens the editor too; the button below is the
+              // one screen readers get.
+              ExcludeSemantics(
+                child: GestureDetector(
+                  onTap: onMarkUp,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: colors.border),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Image.memory(
+                        png,
+                        width: 56,
+                        height: 100,
+                        fit: BoxFit.cover,
+                        cacheWidth: 168,
+                        gaplessPlayback: true,
+                      ),
+                    ),
+                  ),
                 ),
-                child: Image.memory(png, width: 56, height: 100, fit: BoxFit.cover, cacheWidth: 168),
               ),
-            ),
+              if (onMarkUp != null)
+                TextButton.icon(
+                  onPressed: onMarkUp,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.draw_outlined, size: 20),
+                  label: Semantics(
+                    label: strings.markUpScreenshot,
+                    excludeSemantics: true,
+                    child: Text(strings.markUp),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(width: 12),
         ],

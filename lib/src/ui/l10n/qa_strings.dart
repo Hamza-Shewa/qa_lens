@@ -83,6 +83,35 @@ abstract class QaStrings {
   String get discardBody;
   String get keepEditing;
 
+  /// The capture sheet's discard question when only the screenshot was
+  /// marked up, and when both the note and the screenshot were.
+  String get discardMarkupOnlyBody;
+  String get discardNoteAndMarkupBody;
+
+  // Mark-up editor
+  /// The button under the thumbnail.
+  String get markUp;
+
+  /// The editor's title, and the button's name for screen readers.
+  String get markUpScreenshot;
+  String get markupCanvas;
+  String get toolPen;
+  String get toolBox;
+  String get toolArrow;
+  String get toolHide;
+
+  /// Shown instead of the colours while Hide is picked.
+  String get hideHint;
+  String get colourRed;
+  String get colourYellow;
+  String get colourBlue;
+  String get colourBlack;
+  String get clearMarks;
+  String get done;
+  String get discardMarkupTitle;
+  String get discardMarkupBody;
+  String get markupFailed;
+
   // Captures list
   String get captures;
   String get clearAll;
@@ -316,6 +345,45 @@ class QaStringsEn extends QaStrings {
   String get discardBody => 'The note you typed will be lost.';
   @override
   String get keepEditing => 'Keep editing';
+  @override
+  String get discardMarkupOnlyBody => 'Your mark-up on the screenshot will be lost.';
+  @override
+  String get discardNoteAndMarkupBody => 'Your note and your mark-up on the screenshot will be lost.';
+
+  @override
+  String get markUp => 'Mark up';
+  @override
+  String get markUpScreenshot => 'Mark up screenshot';
+  @override
+  String get markupCanvas => 'Screenshot. Drag on it to draw with the selected tool.';
+  @override
+  String get toolPen => 'Pen';
+  @override
+  String get toolBox => 'Box';
+  @override
+  String get toolArrow => 'Arrow';
+  @override
+  String get toolHide => 'Hide';
+  @override
+  String get hideHint => 'Covers the area with a solid black box. The pixels under it are not kept.';
+  @override
+  String get colourRed => 'Red';
+  @override
+  String get colourYellow => 'Yellow';
+  @override
+  String get colourBlue => 'Blue';
+  @override
+  String get colourBlack => 'Black';
+  @override
+  String get clearMarks => 'Clear all marks';
+  @override
+  String get done => 'Done';
+  @override
+  String get discardMarkupTitle => 'Discard your mark-up?';
+  @override
+  String get discardMarkupBody => 'The screenshot stays as it was.';
+  @override
+  String get markupFailed => "Couldn't apply the mark-up. Try again.";
 
   @override
   String get captures => 'Captures';
@@ -704,6 +772,45 @@ class QaStringsAr extends QaStrings {
   String get discardBody => 'ستُفقد الملاحظة التي كتبتها.';
   @override
   String get keepEditing => 'متابعة التحرير';
+  @override
+  String get discardMarkupOnlyBody => 'ستُفقد تعديلاتك على لقطة الشاشة.';
+  @override
+  String get discardNoteAndMarkupBody => 'ستُفقد ملاحظتك وتعديلاتك على لقطة الشاشة.';
+
+  @override
+  String get markUp => 'تحرير';
+  @override
+  String get markUpScreenshot => 'تحرير لقطة الشاشة';
+  @override
+  String get markupCanvas => 'لقطة الشاشة. اسحب عليها للرسم بالأداة المحددة.';
+  @override
+  String get toolPen => 'قلم';
+  @override
+  String get toolBox => 'مربع';
+  @override
+  String get toolArrow => 'سهم';
+  @override
+  String get toolHide => 'إخفاء';
+  @override
+  String get hideHint => 'يغطي المنطقة بمربع أسود مصمت. لا تُحفظ البكسلات التي تحته.';
+  @override
+  String get colourRed => 'أحمر';
+  @override
+  String get colourYellow => 'أصفر';
+  @override
+  String get colourBlue => 'أزرق';
+  @override
+  String get colourBlack => 'أسود';
+  @override
+  String get clearMarks => 'مسح كل العلامات';
+  @override
+  String get done => 'تم';
+  @override
+  String get discardMarkupTitle => 'تجاهل التعديلات على الصورة؟';
+  @override
+  String get discardMarkupBody => 'ستبقى لقطة الشاشة كما كانت.';
+  @override
+  String get markupFailed => 'تعذّر تطبيق التعديلات. أعد المحاولة.';
 
   @override
   String get captures => 'اللقطات';

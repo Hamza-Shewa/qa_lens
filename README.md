@@ -8,8 +8,11 @@ A bug-report button for Flutter QA builds. Wrap your app once. Testers then tap 
 - layout errors such as overflows, with the `file:line` in your code
 - uncaught errors on that screen
 - an optional note and a **Blocker** switch, which is off by default
+- a mark-up step: draw on the screenshot, or cover personal data, before saving
 
 Captures are saved on the device and survive restarts. From the list, one button builds a **PDF** summary or an all-inclusive **HTML** report and opens the share sheet.
+
+**Mark-up.** In the capture sheet, tap **Mark up** under the screenshot to draw on it before saving: a pen, boxes, arrows, and **Hide**, which covers personal data with a solid black box. A blur could be reversed; the box cannot, and the pixels under it are not kept. There are four colours (red by default), Undo and Clear. **Done** saves the marked-up image in place of the screenshot, so the list and both reports show it. **Cancel** or back keeps the screenshot as it was, and asks first if you have drawn on it.
 
 ## Setup
 

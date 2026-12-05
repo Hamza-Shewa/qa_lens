@@ -11,6 +11,7 @@ First release.
   - layout errors with `file:line`
   - uncaught errors
 - Each capture can have an optional note and a Blocker switch.
+- Screenshot mark-up: draw on a capture's screenshot before saving it (pen, box, arrow, and Hide to cover personal data), with undo. The marked-up image replaces the screenshot in the list and in the reports.
 - Captures are saved on the device and survive restarts.
 - Secrets are masked before saving (`redact`, default on).
 - `QaLens.install(enabled:)` for HTTP clients created before `runApp`; it does nothing when `enabled` is false.

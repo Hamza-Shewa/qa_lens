@@ -39,6 +39,20 @@ class CaptureDraft {
   final List<CapturedError> errors;
   final Uint8List? screenshotPng;
 
+  /// The same draft with another screenshot, such as the one the tester
+  /// marked up.
+  CaptureDraft withScreenshot(Uint8List? png) => CaptureDraft(
+    id: id,
+    createdAt: createdAt,
+    route: route,
+    environment: environment,
+    calls: calls,
+    hiddenImageCalls: hiddenImageCalls,
+    layoutIssues: layoutIssues,
+    errors: errors,
+    screenshotPng: png,
+  );
+
   Capture toCapture({String? note, bool blocker = false}) {
     final trimmed = note?.trim();
     return Capture(
