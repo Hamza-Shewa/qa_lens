@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart' show PdfTtfFont;
 import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
@@ -489,6 +490,36 @@ void main() {
       expect(fitLines('abcdef', width: 4, maxLines: 5), (text: 'abcd\nef', cut: 0));
       expect(fitLines('abcdef', width: 4, maxLines: 1), (text: 'abcd', cut: 1));
       expect(fitLines('سلام', width: 4, maxLines: 5), (text: 'سل\nام', cut: 0), reason: 'Arabic counts double');
+    });
+  });
+
+  group('bold text', () {
+    test('headings are set in the SemiBold face, body text in Regular', () async {
+      final doc = await english().document(info, entries());
+      await pdfRuns(doc);
+
+      Set<int> face(String name) => {
+        for (final font in doc.document.fonts)
+          if (font is PdfTtfFont && font.fontName == name) ...font.unicodeCMap.cmap.skip(1),
+      };
+      final bold = face('IBMPlexSans-SmBld');
+      final regular = face('IBMPlexSans');
+      expect(bold, containsAll('QA report'.replaceAll(' ', '').runes.toSet()), reason: 'the cover title is bold');
+      expect(regular, containsAll('Avatar is cut off'.replaceAll(' ', '').runes.toSet()), reason: 'a note is not bold');
+    });
+
+    test('in Arabic, headings are set in the Arabic SemiBold face', () async {
+      final report = PdfReport(
+        strings: const QaStringsAr(),
+        fonts: fonts,
+        shrink: (png, _) async => png,
+        compress: false,
+      );
+      final doc = await report.document(info, entries());
+      await pdfRuns(doc);
+
+      expect(runesIn(doc, 'Arabic-SemiBold'), isNotEmpty, reason: 'the Arabic title and headings are bold');
+      expect(runesIn(doc, 'Arabic-Regular'), isNotEmpty);
     });
   });
 }

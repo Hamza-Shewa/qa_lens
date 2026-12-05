@@ -768,8 +768,10 @@ class PdfReport {
     }
   }
 
+  // pdf picks the face from fontWeight: with fontNormal set, a `font:` alone
+  // is ignored and every text would come out regular.
   pw.TextStyle _style(double size, {bool bold = false, ui.Color? color, bool arabicFirst = false}) => pw.TextStyle(
-    font: arabicFirst ? (bold ? _f.arabicBold : _f.arabic) : (bold ? _f.sansBold : _f.sans),
+    fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
     fontNormal: arabicFirst ? _f.arabic : _f.sans,
     fontBold: arabicFirst ? _f.arabicBold : _f.sansBold,
     fontFallback: arabicFirst ? _f.arabicFallback : _f.sansFallback,
