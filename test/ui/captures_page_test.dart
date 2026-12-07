@@ -437,6 +437,121 @@ void main() {
     expect(find.text('Authorization: ***'), findsNothing);
   });
 
+  group('changing the cause of a failed call', () {
+    Future<void> openFailedCall(WidgetTester tester) async {
+      await tester.tap(find.text('Price shows 0 LYD'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Show full request').first);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pick(WidgetTester tester, String choice) async {
+      await tester.ensureVisible(find.text('Change cause'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change cause'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(choice).last);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pumpAndSettle();
+    }
+
+    CapturedCall saved(QaLensController controller) =>
+        controller.captures.firstWhere((c) => c.note != null).calls.firstWhere((c) => c.id == 2);
+
+    testWidgets('the tester picks one, it is saved, and the rules can have it back', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+      await openFailedCall(tester);
+      expect(find.text('Backend issue'), findsNWidgets(2), reason: 'the chip and the Cause line');
+      expect(
+        tester.getSize(find.ancestor(of: find.text('Change cause'), matching: find.byType(TextButton))).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await pick(tester, 'App issue');
+
+      expect(saved(controller).testerCause, QaIssueOrigin.app);
+      expect(find.text('App issue · set by tester'), findsNWidgets(2));
+      // The page stays on the same call, still open.
+      expect(find.text('GET https://qa.example.com/api/ads'), findsOneWidget);
+
+      await pick(tester, 'Let the rules decide');
+
+      expect(saved(controller).testerCause, isNull);
+      expect(find.text('Backend issue'), findsNWidgets(2));
+    });
+
+    testWidgets('the choices mark the current cause, and only a tester\'s can be handed back', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+      await openFailedCall(tester);
+
+      await tester.ensureVisible(find.text('Change cause'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change cause'));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(BottomSheet);
+      expect(find.descendant(of: sheet, matching: find.text('App issue')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Network issue')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Let the rules decide')), findsNothing);
+      final current = find.ancestor(
+        of: find.descendant(of: sheet, matching: find.text('Backend issue')),
+        matching: find.byType(ListTile),
+      );
+      expect(tester.widget<ListTile>(current).selected, isTrue);
+    });
+
+    testWidgets('a call that did not fail has no cause to change', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+      await tester.tap(find.text('Price shows 0 LYD'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Show full request').at(1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Change cause'), findsNothing);
+    });
+
+    testWidgets('a cause that cannot be saved says so and changes nothing', (tester) async {
+      final disk = _BrokenRepository();
+      await pumpPage(tester, repository: disk);
+      await seed(tester);
+      await openFailedCall(tester);
+
+      disk.failing = true;
+      await pick(tester, 'Network issue');
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Could not save the cause.'), findsOneWidget);
+      expect(saved(controller).testerCause, isNull);
+      expect(find.text('Backend issue'), findsNWidgets(2));
+    });
+
+    testWidgets('in Arabic the choices are Arabic', (tester) async {
+      await pumpPage(tester, locale: const Locale('ar'));
+      await seed(tester);
+      await tester.tap(find.text('Price shows 0 LYD'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(const QaStringsAr().showFullRequest).first);
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('تغيير السبب'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تغيير السبب'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشكلة في التطبيق').last);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('مشكلة في التطبيق · حدده المختبِر'), findsNWidgets(2));
+      expect(Directionality.of(tester.element(find.text('تغيير السبب'))), TextDirection.rtl);
+    });
+  });
+
   testWidgets('deleting from the detail goes back and offers Undo', (tester) async {
     await pumpPage(tester);
     await seed(tester);

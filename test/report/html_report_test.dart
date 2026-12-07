@@ -132,7 +132,8 @@ void main() {
     expect(page, contains('<li class="call failed">'));
     expect(page, contains('<span class="chip c-5">200</span>'));
     expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi> · Error</span>'));
-    expect(page, contains('<span class="chip c-5 issue">App issue</span>'));
+    // No rule said whose fault it is: the report does not guess.
+    expect(page, contains('<span class="chip cause unknown">Cause unknown</span>'));
     expect(page, isNot(contains('200 OK')));
     expect(
       page,
@@ -150,8 +151,37 @@ void main() {
     expect(page, contains('<span class="chip c-2"><bdi dir="ltr">type = 1</bdi> · Success</span>'));
     expect(page, contains('<p class="verdict" style="color:var(--s2)">Response says: <code dir="ltr">type = 1</code>'));
     // A 500 is the backend's, whatever the body says; a 404 is the app's.
-    expect(page, contains('<span class="chip c-5 issue">Backend issue</span>'));
-    expect(page, contains('<span class="chip c-5 issue">App issue</span>'));
+    expect(page, contains('<span class="chip c-5 cause">Backend issue</span>'));
+    expect(page, contains('<span class="chip c-5 cause">App issue</span>'));
+  });
+
+  test('a cause from a rule is shown, and one the tester set says so', () async {
+    CapturedCall caused(int id, {QaIssueOrigin? rule, QaIssueOrigin? tester}) => CapturedCall(
+      id: id,
+      method: 'GET',
+      uri: Uri.parse('https://qa.example.com/api/kyc/$id'),
+      startedAt: DateTime(2026, 12, 4, 14, 38),
+      statusCode: 200,
+      verdicts: [CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', cause: rule)],
+      testerCause: tester,
+    );
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [
+      entryWith([
+        caused(1, rule: QaIssueOrigin.backend),
+        caused(2, rule: QaIssueOrigin.backend, tester: QaIssueOrigin.network),
+      ]),
+    ]);
+
+    expect(page, contains('<span class="chip c-5 cause">Backend issue</span>'));
+    expect(page, contains('<span class="chip c-5 cause">Network issue · set by tester</span>'));
+  });
+
+  test('the cause chip does not take the layout issue box style', () async {
+    final page = await html();
+
+    // `.issue` styles the layout issue boxes; a chip with it looked like one.
+    expect(page, isNot(contains('chip c-5 issue')));
+    expect(page, contains('.chip.cause{'));
   });
 
   test('one offline file: nothing is loaded from the network', () async {

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 
-import '../../domain/capture.dart' show QaIssueOrigin, QaOutcome;
+import '../../domain/capture.dart' show CapturedCall, QaIssueOrigin, QaOutcome;
 
 /// Every word qa_lens shows, in English and Arabic (design MASTER §5).
 ///
@@ -168,6 +168,24 @@ abstract class QaStrings {
   /// Which side most likely caused a failed call.
   String issueOrigin(QaIssueOrigin origin);
   String get issue;
+
+  /// After the cause of a call when the tester picked it: `App issue · set by tester`.
+  String get setByTester;
+
+  /// The cause with who set it, when the tester did.
+  String causeLabel(CapturedCall call) {
+    final issue = call.issue;
+    if (issue == null) return '';
+    final origin = issueOrigin(issue);
+    return call.causeSetByTester ? '$origin · $setByTester' : origin;
+  }
+
+  /// The button, and the title of the sheet, to pick the cause of a call.
+  String get changeCause;
+
+  /// In that sheet: drop the tester's cause and use the status and the rules.
+  String get causeFromRules;
+  String get causeSaveFailed;
   String get started;
   String get duration;
   String get pending;
@@ -502,9 +520,18 @@ class QaStringsEn extends QaStrings {
     QaIssueOrigin.app => 'App issue',
     QaIssueOrigin.backend => 'Backend issue',
     QaIssueOrigin.network => 'Network issue',
+    QaIssueOrigin.unknown => 'Cause unknown',
   };
   @override
   String get issue => 'Cause';
+  @override
+  String get setByTester => 'set by tester';
+  @override
+  String get changeCause => 'Change cause';
+  @override
+  String get causeFromRules => 'Let the rules decide';
+  @override
+  String get causeSaveFailed => 'Could not save the cause.';
   @override
   String get duration => 'Duration';
   @override
@@ -968,9 +995,18 @@ class QaStringsAr extends QaStrings {
     QaIssueOrigin.app => 'مشكلة في التطبيق',
     QaIssueOrigin.backend => 'مشكلة في الخادم',
     QaIssueOrigin.network => 'مشكلة في الشبكة',
+    QaIssueOrigin.unknown => 'السبب غير معروف',
   };
   @override
   String get issue => 'السبب';
+  @override
+  String get setByTester => 'حدده المختبِر';
+  @override
+  String get changeCause => 'تغيير السبب';
+  @override
+  String get causeFromRules => 'اترك القرار للقواعد';
+  @override
+  String get causeSaveFailed => 'تعذّر حفظ السبب.';
   @override
   String get networkError => 'خطأ في الشبكة';
   @override

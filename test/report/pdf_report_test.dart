@@ -215,6 +215,27 @@ void main() {
     expect(text, contains('1 failed (404)'));
   });
 
+  test('a call with no known cause says so, and a cause the tester set says who', () async {
+    final text = await textOf(english(), [
+      entryWith([
+        judged(1, 200, QaOutcome.error, 'type = 2'),
+        CapturedCall(
+          id: 2,
+          method: 'GET',
+          uri: Uri.parse('https://qa.example.com/api/kyc'),
+          startedAt: DateTime(2026, 12, 4, 14, 38),
+          statusCode: 200,
+          verdicts: const [CallVerdict(outcome: QaOutcome.error, reason: 'type = 2')],
+          testerCause: QaIssueOrigin.backend,
+        ),
+      ]),
+    ]);
+
+    expect(text, contains('Cause unknown'));
+    expect(text, contains('Backend issue · set by tester'));
+    expect(text, isNot(contains('App issue')));
+  });
+
   test('the cover has the app, the totals and the redaction note', () async {
     final text = await textOf(english());
 

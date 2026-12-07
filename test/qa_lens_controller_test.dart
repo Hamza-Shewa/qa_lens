@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
 import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/response_rule.dart';
 import 'package:qa_lens/src/network/call_record.dart';
 import 'package:qa_lens/src/qa_lens_config.dart';
 import 'package:qa_lens/src/qa_lens_controller.dart';
@@ -352,6 +354,68 @@ void main() {
       expect(await c.update(saved, note: 'new', blocker: true), isNull);
       expect(c.captures, isEmpty);
       expect(await repository.loadAll(), isEmpty);
+    });
+
+    group('cause set by the tester', () {
+      const rules = QaLensConfig(
+        responseRules: [
+          QaResponseRule(field: 'type', values: {2: QaOutcome.error}),
+        ],
+      );
+
+      Future<Capture> savedWithError(QaLensController c) async {
+        final call = log.start('GET', Uri.parse('https://qa/api/kyc'))
+          ..statusCode = 200
+          ..markDone();
+        call.responseBody.add(utf8.encode('{"type": 2}'));
+        log.start('GET', Uri.parse('https://qa/api/ok'))
+          ..statusCode = 200
+          ..markDone();
+        return (await c.save(await c.draft(), note: 'kept', blocker: true))!;
+      }
+
+      test('is saved on that call only, and the rest of the capture stays', () async {
+        final c = controller(config: rules);
+        final saved = await savedWithError(c);
+        final failed = saved.calls.firstWhere((call) => call.failed);
+        expect(failed.issue, QaIssueOrigin.unknown);
+        var notified = 0;
+        c.addListener(() => notified++);
+
+        final updated = await c.setCallCause(saved, failed.id, QaIssueOrigin.backend);
+
+        expect(updated!.calls.map((call) => call.testerCause), [
+          for (final call in saved.calls) call.id == failed.id ? QaIssueOrigin.backend : null,
+        ]);
+        expect((updated.id, updated.note, updated.blocker, updated.hasScreenshot), (saved.id, 'kept', true, true));
+        expect(c.captures.single, same(updated));
+        expect(notified, 1);
+        final reopened = controller(config: rules);
+        await reopened.load();
+        expect(reopened.captures.single.calls.firstWhere((call) => call.failed).issue, QaIssueOrigin.backend);
+        expect(await repository.screenshot(saved.id), png);
+      });
+
+      test('null hands the call back to the rules', () async {
+        final c = controller(config: rules);
+        final saved = await savedWithError(c);
+        final id = saved.calls.firstWhere((call) => call.failed).id;
+        final set = await c.setCallCause(saved, id, QaIssueOrigin.app);
+
+        final cleared = await c.setCallCause(set!, id, null);
+
+        expect(cleared!.calls.firstWhere((call) => call.id == id).issue, QaIssueOrigin.unknown);
+        expect((await repository.loadAll()).single.calls.every((call) => call.testerCause == null), isTrue);
+      });
+
+      test('of a capture that is already deleted saves nothing', () async {
+        final c = controller(config: rules);
+        final saved = await savedWithError(c);
+        await c.delete(saved);
+
+        expect(await c.setCallCause(saved, saved.calls.first.id, QaIssueOrigin.app), isNull);
+        expect(await repository.loadAll(), isEmpty);
+      });
     });
 
     test('clear removes everything and nothing is left to undo', () async {

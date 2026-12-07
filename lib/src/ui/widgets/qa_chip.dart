@@ -105,22 +105,28 @@ class WatcherChip extends StatelessWidget {
 
 /// Which side most likely caused a failed call: app, backend or network.
 class IssueChip extends StatelessWidget {
-  const IssueChip({super.key, required this.origin});
+  const IssueChip({super.key, required this.call});
 
-  final QaIssueOrigin origin;
+  /// A failed call: the chip shows its [CapturedCall.issue], and says so when
+  /// the tester picked it.
+  final CapturedCall call;
 
   @override
   Widget build(BuildContext context) {
     final c = QaColors.of(context);
+    final origin = call.issue ?? QaIssueOrigin.unknown;
+    final unknown = origin == QaIssueOrigin.unknown;
     return QaChip(
-      label: QaStrings.of(context).issueOrigin(origin),
-      color: c.status5xx,
-      tint: c.status5xxTint,
+      label: QaStrings.of(context).causeLabel(call),
+      // No blame without a cause: grey, not red.
+      color: unknown ? c.muted : c.status5xx,
+      tint: unknown ? c.sunken : c.status5xxTint,
       outlined: true,
       icon: switch (origin) {
         QaIssueOrigin.app => Icons.smartphone,
         QaIssueOrigin.backend => Icons.dns_outlined,
         QaIssueOrigin.network => Icons.wifi_off,
+        QaIssueOrigin.unknown => Icons.help_outline,
       },
     );
   }

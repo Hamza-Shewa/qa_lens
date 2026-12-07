@@ -20,6 +20,7 @@ class CaptureDetailPage extends StatelessWidget {
     required this.screenshot,
     this.redactionDisabled = false,
     this.onEdit,
+    this.onSetCause,
   });
 
   final Capture capture;
@@ -27,6 +28,10 @@ class CaptureDetailPage extends StatelessWidget {
 
   /// Opens the editor for this capture; null hides the button.
   final VoidCallback? onEdit;
+
+  /// Saves the cause the tester picked for a failed call, null to hand it
+  /// back to the rules; null hides the "Change cause" button.
+  final void Function(CapturedCall call, QaIssueOrigin? cause)? onSetCause;
 
   /// QaLens(redact: false) is set now; the chip is shown for that, and for a
   /// capture that was saved unmasked.
@@ -118,7 +123,14 @@ class CaptureDetailPage extends StatelessWidget {
               children: [
                 for (final (i, call) in capture.calls.indexed) ...[
                   if (i > 0) const Divider(indent: 16, endIndent: 16),
-                  CallTile(call: call, redacted: capture.environment.redacted),
+                  CallTile(
+                    call: call,
+                    redacted: capture.environment.redacted,
+                    onSetCause: switch (onSetCause) {
+                      final set? => (cause) => set(call, cause),
+                      null => null,
+                    },
+                  ),
                 ],
                 if (capture.hiddenImageCalls > 0)
                   _Notice(icon: Icons.image_outlined, text: strings.imageRequests(capture.hiddenImageCalls)),
@@ -305,9 +317,13 @@ class _SectionState extends State<_Section> {
 
 /// One HTTP call: a two-line row that expands to show everything about it.
 class CallTile extends StatefulWidget {
-  const CallTile({super.key, required this.call, required this.redacted});
+  const CallTile({super.key, required this.call, required this.redacted, this.onSetCause});
 
   final CapturedCall call;
+
+  /// Saves the cause the tester picked, null to hand it back to the rules;
+  /// null hides the "Change cause" button.
+  final ValueChanged<QaIssueOrigin?>? onSetCause;
 
   /// Whether the capture was saved with redaction on.
   final bool redacted;
@@ -381,7 +397,7 @@ class _CallTileState extends State<CallTile> {
                               spacing: 6,
                               runSpacing: 4,
                               children: [
-                                if (call.issue case final issue?) IssueChip(origin: issue),
+                                if (call.issue != null) IssueChip(call: call),
                                 for (final verdict in call.verdicts) WatcherChip(verdict: verdict),
                                 if (call.possibleDuplicate)
                                   QaChip.duplicate(context, strings.possibleDuplicateRun(call.duplicateRun)),
@@ -420,10 +436,54 @@ class _CallTileState extends State<CallTile> {
             ),
           ),
         ),
-        if (_open) _RequestPanel(call: call, redacted: widget.redacted, onHide: _toggle),
+        if (_open) _RequestPanel(call: call, redacted: widget.redacted, onHide: _toggle, onSetCause: widget.onSetCause),
       ],
     );
   }
+}
+
+/// Asks the tester whose fault a failed call is. Null when they close the
+/// sheet without picking; a null cause hands the call back to the rules.
+Future<({QaIssueOrigin? cause})?> _pickCause(BuildContext context, CapturedCall call) {
+  final strings = QaStrings.of(context);
+  return showModalBottomSheet<({QaIssueOrigin? cause})>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Semantics(
+              header: true,
+              child: Text(strings.changeCause, style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
+          for (final (origin, icon) in const [
+            (QaIssueOrigin.app, Icons.smartphone),
+            (QaIssueOrigin.backend, Icons.dns_outlined),
+            (QaIssueOrigin.network, Icons.wifi_off),
+          ])
+            ListTile(
+              leading: Icon(icon),
+              title: Text(strings.issueOrigin(origin)),
+              selected: call.issue == origin,
+              trailing: call.issue == origin ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, (cause: origin)),
+            ),
+          if (call.causeSetByTester)
+            ListTile(
+              leading: const Icon(Icons.rule),
+              title: Text(strings.causeFromRules),
+              onTap: () => Navigator.pop(context, (cause: null)),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
 }
 
 String _statusLabel(QaStrings strings, CapturedCall call) {
@@ -449,11 +509,12 @@ class _StatusChip extends StatelessWidget {
 
 /// Everything about one call (MASTER §5.4, "Expanded request").
 class _RequestPanel extends StatelessWidget {
-  const _RequestPanel({required this.call, required this.redacted, required this.onHide});
+  const _RequestPanel({required this.call, required this.redacted, required this.onHide, this.onSetCause});
 
   final CapturedCall call;
   final bool redacted;
   final VoidCallback onHide;
+  final ValueChanged<QaIssueOrigin?>? onSetCause;
 
   static const _wouldMask = Redactor();
 
@@ -521,7 +582,20 @@ class _RequestPanel extends StatelessWidget {
           const SizedBox(height: 8),
           fact(strings.status, _statusLabel(strings, call), color: statusColor),
           if (call.error case final error?) fact(strings.networkError, error, color: colors.status5xx),
-          if (call.issue case final issue?) fact(strings.issue, strings.issueOrigin(issue), color: statusColor),
+          if (call.issue != null) fact(strings.issue, strings.causeLabel(call), color: statusColor),
+          if (onSetCause case final set? when call.failed)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () async {
+                  final picked = await _pickCause(context, call);
+                  if (picked != null) set(picked.cause);
+                },
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(strings.changeCause),
+              ),
+            ),
           for (final verdict in call.verdicts) ...[
             fact(
               verdict.name ?? strings.responseRule,

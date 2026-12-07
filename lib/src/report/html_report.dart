@@ -290,8 +290,12 @@ class HtmlReport {
       QaOutcome.warning => '4',
       QaOutcome.error || QaOutcome.serverError => '5',
     };
-    final issue = call.issue;
-    final issueChip = issue == null ? '' : '<span class="chip c-5 issue">${_e(s.issueOrigin(issue))}</span>';
+    // `cause`, not `issue`: that class styles the layout issue boxes.
+    final issueChip = switch (call.issue) {
+      null => '',
+      QaIssueOrigin.unknown => '<span class="chip cause unknown">${_e(s.causeLabel(call))}</span>',
+      _ => '<span class="chip c-5 cause">${_e(s.causeLabel(call))}</span>',
+    };
     // One chip per response rule: its name, or `type = 3`, and what it means.
     final verdictChips = [
       for (final v in call.verdicts)

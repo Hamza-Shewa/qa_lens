@@ -32,6 +32,8 @@ Future<void> main() async {
           field: 'type',
           values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
           message: 'messages',
+          causes: {2: QaIssueOrigin.app},
+          causeWhen: [QaCauseMatch(messageContains: 'No data', cause: QaIssueOrigin.backend)],
         ),
       ],
       child: DemoApp(api: api),

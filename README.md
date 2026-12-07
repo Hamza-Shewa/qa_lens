@@ -66,13 +66,18 @@ QaLens(
       field: 'type',
       values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
       message: 'messages',
+      // Whose fault an error is: by value, or by message or URL first.
+      causes: {2: QaIssueOrigin.app},
+      causeWhen: [
+        QaCauseMatch(messageContains: 'No data', cause: QaIssueOrigin.backend),
+      ],
     ),
   ],
   child: const MyApp(),
 )
 ```
 
-Each rule shows as a chip on the call, and `serverError` always flags the call as a **Backend issue**.
+Each rule shows as a chip on the call, next to a cause chip: **Backend issue** for `serverError`, **Cause unknown** for an `error` no rule gives a cause to. The tester can change the cause of any failed call in the app, and the reports say they did.
 
 Every option, how capture works, the full list of what is masked and the known limits: [doc/details.md](doc/details.md).
 
