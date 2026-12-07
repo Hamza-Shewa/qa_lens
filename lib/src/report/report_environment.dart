@@ -19,7 +19,6 @@ typedef DeviceName = ({String? os, String? model});
 Future<ReportInfo> collectReportInfo({
   required QaLensConfig config,
   required Iterable<Capture> captures,
-  String? tester,
   DateTime? now,
 }) async {
   PackageInfo? package;
@@ -41,7 +40,6 @@ Future<ReportInfo> collectReportInfo({
     device: device,
     config: config,
     captures: captures,
-    tester: tester,
     generatedAt: now ?? DateTime.now(),
   );
 }
@@ -55,12 +53,10 @@ ReportInfo reportInfo({
   required QaLensConfig config,
   required Iterable<Capture> captures,
   required DateTime generatedAt,
-  String? tester,
 }) {
   String? text(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
   final v = text(version);
   final build = text(buildNumber);
-  final trimmedTester = text(tester);
   return ReportInfo(
     appName: text(appName) ?? 'App',
     version: v == null ? '—' : (build == null || build == v ? v : '$v ($build)'),
@@ -70,7 +66,6 @@ ReportInfo reportInfo({
     osVersion: device.os,
     generatedAt: generatedAt,
     qaLensVersion: qaLensVersion,
-    tester: trimmedTester,
     // Captures keep whether they were masked: the cover may only say "on"
     // when every one of them was.
     redacted: captures.every((c) => c.environment.redacted) && (captures.isNotEmpty || config.redact),

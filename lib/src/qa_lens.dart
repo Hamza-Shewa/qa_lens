@@ -49,6 +49,7 @@ class QaLens extends StatefulWidget {
     bool captureImageRequests = false,
     List<String>? projectPackages,
     List<QaResponseRule> responseRules = const [],
+    List<String> reportDepartments = QaLensConfig.defaultReportDepartments,
     this.showButton = true,
     this.locale,
     @visibleForTesting this.repository,
@@ -61,6 +62,7 @@ class QaLens extends StatefulWidget {
          captureImageRequests: captureImageRequests,
          projectPackages: projectPackages,
          responseRules: responseRules,
+         reportDepartments: reportDepartments,
        );
 
   final Widget child;

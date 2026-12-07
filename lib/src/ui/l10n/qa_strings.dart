@@ -238,7 +238,14 @@ abstract class QaStrings {
   String get buildMode;
   String get platform;
   String get generated;
-  String get tester;
+
+  /// Before a report is made: who it is from and who it is for.
+  String get reportPartiesTitle;
+  String get reportFrom;
+  String get reportTo;
+  String get partyName;
+  String get partyDepartment;
+  String get continueAction;
   String get redaction;
   String get redactionOnValue;
   String get redactionOffValue;
@@ -649,7 +656,17 @@ class QaStringsEn extends QaStrings {
   @override
   String get generated => 'Generated';
   @override
-  String get tester => 'Tester';
+  String get reportPartiesTitle => 'Who is this report from and to?';
+  @override
+  String get reportFrom => 'From';
+  @override
+  String get reportTo => 'To';
+  @override
+  String get partyName => 'Name';
+  @override
+  String get partyDepartment => 'Department';
+  @override
+  String get continueAction => 'Continue';
   @override
   String get redaction => 'Redaction';
   @override
@@ -1120,7 +1137,17 @@ class QaStringsAr extends QaStrings {
   @override
   String get generated => 'تاريخ الإنشاء';
   @override
-  String get tester => 'المختبِر';
+  String get reportPartiesTitle => 'من أعدّ التقرير ولمن؟';
+  @override
+  String get reportFrom => 'من';
+  @override
+  String get reportTo => 'إلى';
+  @override
+  String get partyName => 'الاسم';
+  @override
+  String get partyDepartment => 'القسم';
+  @override
+  String get continueAction => 'متابعة';
   @override
   String get redaction => 'إخفاء الأسرار';
   @override

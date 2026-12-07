@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/report_parties.dart';
 import 'package:qa_lens/src/report/html_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
@@ -182,6 +183,28 @@ void main() {
     // `.issue` styles the layout issue boxes; a chip with it looked like one.
     expect(page, isNot(contains('chip c-5 issue')));
     expect(page, contains('.chip.cause{'));
+  });
+
+  test('the header says who the report is from and to, names in their own direction', () async {
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(
+      info().addressed(
+        const ReportParties(
+          from: ReportParty(name: 'Ramzi', department: 'QA'),
+          to: ReportParty(name: 'يونس <b>', department: 'Backend'),
+        ),
+      ),
+      [rejectedEntry],
+    );
+
+    expect(page, contains('<div><dt>From</dt><dd><bdi>Ramzi</bdi> · QA</dd></div>'));
+    expect(page, contains('<div><dt>To</dt><dd><bdi>يونس &lt;b&gt;</bdi> · Backend</dd></div>'));
+  });
+
+  test('without From and To the header has neither line', () async {
+    final page = await html();
+
+    expect(page, isNot(contains('<dt>From</dt>')));
+    expect(page, isNot(contains('<dt>To</dt>')));
   });
 
   test('one offline file: nothing is loaded from the network', () async {

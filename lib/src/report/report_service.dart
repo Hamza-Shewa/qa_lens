@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
+import '../domain/report_parties.dart';
 import '../qa_lens_config.dart';
 import '../qa_lens_controller.dart';
 import '../ui/l10n/qa_strings.dart';
@@ -86,10 +87,12 @@ class ReportService {
   /// The format picked last, for this app session.
   static ReportFormat? lastFormat;
 
+  /// Builds the report, from and to [parties] when given.
   Future<ReportFile> build(
     ReportFormat format,
     QaStrings strings, {
     void Function(int done, int total)? onProgress,
+    ReportParties? parties,
   }) async {
     final captures = [...controller.captures];
     final total = captures.length;
@@ -112,7 +115,7 @@ class ReportService {
       }
       onProgress?.call(i + 1, total);
     }
-    final info = await _info(captures);
+    final info = (await _info(captures)).addressed(parties);
     final job = ReportJob(
       strings: strings,
       info: info,
@@ -134,10 +137,11 @@ class ReportService {
     QaStrings strings, {
     void Function(int done, int total)? onProgress,
     Rect? origin,
+    ReportParties? parties,
   }) async {
     lastFormat = format;
     try {
-      final file = await build(format, strings, onProgress: onProgress);
+      final file = await build(format, strings, onProgress: onProgress, parties: parties);
       await _sharer.share(file, subject: '${strings.qaReport} · ${file.fileName}', origin: origin);
       return null;
     } on Object catch (error, stack) {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/src/data/file_capture_repository.dart';
 import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/report_parties.dart';
 
 Capture capture(String id, DateTime at, {String? note}) => Capture(
   id: id,
@@ -122,5 +123,41 @@ void main() {
   test('no temp files are left behind after a save', () async {
     await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
     expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);
+  });
+
+  group('the last report From and To', () {
+    const parties = ReportParties(
+      from: ReportParty(name: 'Ramzi', department: 'QA'),
+      to: ReportParty(name: 'Younes', department: 'Backend'),
+    );
+
+    test('are kept across a restart, and are not read as a capture', () async {
+      await repo.save(capture('a', DateTime.utc(2026)));
+      await repo.saveReportParties(parties);
+
+      final reopened = FileCaptureRepository(directory: () async => dir);
+
+      expect(await reopened.loadReportParties(), parties);
+      expect((await reopened.loadAll()).map((c) => c.id), ['a']);
+    });
+
+    test('are still there after Clear all', () async {
+      await repo.saveReportParties(parties);
+
+      await repo.clear();
+
+      expect(await repo.loadReportParties(), parties);
+    });
+
+    test('are null before any report, and when the file is damaged', () async {
+      expect(await repo.loadReportParties(), isNull);
+
+      await repo.saveReportParties(parties);
+      for (final file in dir.listSync().whereType<File>()) {
+        file.writeAsStringSync('{not json');
+      }
+
+      expect(await repo.loadReportParties(), isNull);
+    });
   });
 }

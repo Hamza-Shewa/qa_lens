@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'capture.dart';
+import 'report_parties.dart';
 
 /// Keeps captures between app runs.
 abstract interface class CaptureRepository {
@@ -15,5 +16,12 @@ abstract interface class CaptureRepository {
 
   Future<void> delete(String captureId);
 
+  /// Removes every capture. The last report's From and To stay.
   Future<void> clear();
+
+  /// The From and To of the last report, to fill in next time; null before
+  /// the first report, or when they cannot be read.
+  Future<ReportParties?> loadReportParties();
+
+  Future<void> saveReportParties(ReportParties parties);
 }

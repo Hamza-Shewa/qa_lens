@@ -6,6 +6,7 @@ import 'package:tidy_log/tidy_log.dart';
 import 'domain/capture.dart';
 import 'data/memory_capture_repository.dart';
 import 'domain/capture_repository.dart';
+import 'domain/report_parties.dart';
 import 'domain/duplicates.dart';
 import 'network/call_record.dart';
 import 'network/redactor.dart';
@@ -355,6 +356,29 @@ class QaLensController extends ChangeNotifier {
   }
 
   Future<Uint8List?> screenshotOf(String captureId) => _repository.screenshot(captureId);
+
+  /// The From and To of the last report, to fill in the next one. Null when
+  /// there is none or it cannot be read: that only costs the prefill.
+  Future<ReportParties?> lastReportParties() async {
+    if (!enabled) return null;
+    try {
+      return await _repository.loadReportParties();
+    } on Object catch (error, stack) {
+      TidyLog.w('Could not read the last report From and To', tag: 'qa_lens', error: error, stackTrace: stack);
+      return null;
+    }
+  }
+
+  /// Keeps [parties] for the next report. A failure is logged, not thrown:
+  /// the report itself does not need it.
+  Future<void> rememberReportParties(ReportParties parties) async {
+    if (!enabled) return;
+    try {
+      await _repository.saveReportParties(parties);
+    } on Object catch (error, stack) {
+      TidyLog.w('Could not keep the report From and To', tag: 'qa_lens', error: error, stackTrace: stack);
+    }
+  }
 
   /// Deletes [capture]; [undoDelete] brings back the last one deleted.
   Future<void> delete(Capture capture) async {

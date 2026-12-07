@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/qa_lens.dart';
 
@@ -22,5 +23,20 @@ void main() {
 
   test('redaction is on by default', () {
     expect(const QaLensConfig().redact, isTrue);
+  });
+
+  test('the report departments are UAT, QA, Backend and FrontEnd unless the app gives its own', () {
+    expect(const QaLensConfig().reportDepartments, ['UAT', 'QA', 'Backend', 'FrontEnd']);
+    expect(const QaLensConfig(reportDepartments: ['QA', 'Mobile']).reportDepartments, ['QA', 'Mobile']);
+    expect(const QaLensConfig(reportDepartments: ['QA']), isNot(const QaLensConfig()));
+    expect(QaLens(reportDepartments: const ['Mobile'], child: const SizedBox()).config.reportDepartments, ['Mobile']);
+  });
+
+  test('an empty department list fails with a message saying what to set', () {
+    // ignore: prefer_const_constructors
+    expect(
+      () => QaLensConfig(reportDepartments: const []),
+      throwsA(isA<AssertionError>().having((e) => '${e.message}', 'message', contains('reportDepartments'))),
+    );
   });
 }

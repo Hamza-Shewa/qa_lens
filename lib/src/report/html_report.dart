@@ -5,6 +5,7 @@ import 'dart:ui' as ui show TextDirection;
 import 'package:image/image.dart' as img;
 
 import '../domain/capture.dart';
+import '../domain/report_parties.dart';
 import '../network/safe_query.dart';
 import '../ui/l10n/qa_strings.dart';
 import 'html_assets.dart';
@@ -89,7 +90,8 @@ class HtmlReport {
       (s.buildMode, _e(info.buildMode)),
       (s.platform, _e(info.platform)),
       (s.generated, _e(s.generatedAt(info.generatedAt))),
-      if (info.tester != null) (s.tester, _e(info.tester!)),
+      if (info.from case final from?) (s.reportFrom, _party(from)),
+      if (info.to case final to?) (s.reportTo, _party(to)),
       (s.redaction, redaction),
       (s.duplicateWindow, _e(s.duplicateWindowValue(info.duplicateWindow))),
     ];
@@ -111,6 +113,10 @@ class HtmlReport {
       ..write(tile(stats.possibleDuplicates, s.possibleDuplicatesTitle, '--s4'))
       ..write('</ul>\n</div></header>\n');
   }
+
+  /// The name isolated in its own direction, so an Arabic name keeps its
+  /// place before the department in an English report.
+  String _party(ReportParty party) => '<bdi>${_e(party.name)}</bdi> · ${_e(party.department)}';
 
   void _toolbar(StringBuffer out, ReportStats stats, int total) {
     final s = strings;
