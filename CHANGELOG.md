@@ -1,4 +1,4 @@
-## Unreleased
+## 0.3.0
 
 - A response rule can say whose fault a failed call is: `causes` by value (`{2: QaIssueOrigin.app}`), or `causeWhen` with a `QaCauseMatch` on the message or URL (`messageContains: 'No data'` → backend), checked first. A cause from a rule outranks the guess from a 4xx or 5xx.
 - The tester can change the cause of a failed call on a saved capture (**Change cause**), or hand it back to the rules. The chip says "set by tester", in the app and in both reports. `CapturedCall.testerCause` and `QaLensController.setCallCause` hold and save it.

@@ -1,6 +1,6 @@
 name: qa_lens
 description: "One wrapper widget for QA builds: capture the screen, its full route, its HTTP calls and its overflow errors, add a note, and share everything as a PDF or HTML report."
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/Hamza-Shewa/qa_lens
 topics:
   - qa
