@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - `QaOutcome.serverError`: a response rule can say the backend broke (`type: 3`, say). The call counts as failed and is always flagged as a backend issue.
 - Every failed call has a cause chip, in the app and in both reports: Backend issue (5xx, `serverError`), App issue (4xx, `error`) or Network issue (no response, 408).
