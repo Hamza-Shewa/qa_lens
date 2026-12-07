@@ -435,7 +435,7 @@ class PdfReport {
           crossAxisAlignment: pw.WrapCrossAlignment.center,
           children: [
             _mono(_cut(_pathOf(call.uri), 64), 8.5),
-            if (call.issue case final issue?) _issueChip(issue),
+            if (call.issue != null) _issueChip(call),
             for (final verdict in call.verdicts) _ruleChip(verdict),
             if (call.possibleDuplicate) _tag(strings.possibleDuplicateRun(call.duplicateRun)),
           ],
@@ -472,7 +472,7 @@ class PdfReport {
                 ),
                 style: _style(11.5, bold: true, color: _colors.status5xx),
               ),
-              if (call.issue case final issue?) ...[pw.SizedBox(height: 4), _issueChip(issue, size: 8.5)],
+              if (call.issue != null) ...[pw.SizedBox(height: 4), _issueChip(call, size: 8.5)],
               for (final verdict in call.verdicts) ...[
                 pw.SizedBox(height: 4),
                 // Coloured by what the rule said: a rule's "success" on a 404
@@ -705,14 +705,17 @@ class PdfReport {
   }
 
   /// Which side most likely caused a failed call, outlined so it does not
-  /// read as one more status.
-  pw.Widget _issueChip(QaIssueOrigin issue, {double size = 7.5}) => _chipBox(
-    strings.issueOrigin(issue),
-    size: size,
-    text: _colors.status5xx,
-    tint: _colors.status5xxTint,
-    outlined: true,
-  );
+  /// read as one more status; grey when nothing says.
+  pw.Widget _issueChip(CapturedCall call, {double size = 7.5}) {
+    final unknown = call.issue == QaIssueOrigin.unknown;
+    return _chipBox(
+      strings.causeLabel(call),
+      size: size,
+      text: unknown ? _colors.muted : _colors.status5xx,
+      tint: unknown ? _colors.sunken : _colors.status5xxTint,
+      outlined: true,
+    );
+  }
 
   pw.Widget _chipBox(
     String label, {

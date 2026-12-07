@@ -16,12 +16,14 @@ enum QaOutcome {
   warning,
 
   /// The call failed, whatever its status code, for example a validation or
-  /// business error: counted as failed, shown in red and flagged as an app
-  /// issue, like an HTTP 4xx.
+  /// business error: counted as failed and shown in red. Either side can be
+  /// at fault, so its cause is unknown unless the rule's `causes` or
+  /// `causeWhen`, or the tester, says.
   error,
 
   /// The backend itself broke, whatever its status code: counted as failed,
-  /// shown in red and always flagged as a backend issue, like an HTTP 5xx.
+  /// shown in red and flagged as a backend issue, like an HTTP 5xx, unless
+  /// the rule or the tester gives another cause.
   serverError;
 
   /// Counted as a failed call.
@@ -30,16 +32,21 @@ enum QaOutcome {
 
 /// Which side most likely caused a failed call. See [CapturedCall.issue].
 enum QaIssueOrigin {
-  /// The app sent a request the backend refused (4xx), or a response rule
-  /// says [QaOutcome.error].
+  /// The app sent a request the backend refused (4xx), or a rule or the
+  /// tester says so.
   app,
 
-  /// The backend failed (5xx), or a response rule says
-  /// [QaOutcome.serverError].
+  /// The backend failed (5xx), a response rule says
+  /// [QaOutcome.serverError], or a rule or the tester says so.
   backend,
 
-  /// No response arrived: offline, timed out, DNS or TLS failed, or HTTP 408.
+  /// No response arrived: offline, timed out, DNS or TLS failed, or HTTP 408;
+  /// or a rule or the tester says so.
   network,
+
+  /// A response rule says [QaOutcome.error] but gives no cause, and the
+  /// tester has not picked one: either side could be at fault.
+  unknown,
 }
 
 /// Where the app was when something happened.
@@ -78,7 +85,7 @@ class RouteInfo {
 /// What a `QaResponseRule` read in a response body.
 @immutable
 class CallVerdict {
-  const CallVerdict({required this.outcome, required this.reason, this.message, this.name});
+  const CallVerdict({required this.outcome, required this.reason, this.message, this.name, this.cause});
 
   final QaOutcome outcome;
 
@@ -91,16 +98,27 @@ class CallVerdict {
   /// The rule's `name`, when it has one.
   final String? name;
 
+  /// Who is at fault, as the rule's `causes` or `causeWhen` says. Only set
+  /// when [outcome] is a failure; null when the rule does not say.
+  final QaIssueOrigin? cause;
+
   /// What the verdict's chip says: the rule's name, or else [reason].
   String get label => name ?? reason;
 
-  Map<String, Object?> toJson() => {'outcome': outcome.name, 'reason': reason, 'message': message, 'name': name};
+  Map<String, Object?> toJson() => {
+    'outcome': outcome.name,
+    'reason': reason,
+    'message': message,
+    'name': name,
+    'cause': cause?.name,
+  };
 
   factory CallVerdict.fromJson(Map<String, Object?> json) => CallVerdict(
     outcome: QaOutcome.values.asNameMap()[json['outcome']] ?? QaOutcome.info,
     reason: json['reason'] as String? ?? '',
     message: json['message'] as String?,
     name: json['name'] as String?,
+    cause: QaIssueOrigin.values.asNameMap()[json['cause']],
   );
 
   @override
@@ -109,10 +127,11 @@ class CallVerdict {
       other.outcome == outcome &&
       other.reason == reason &&
       other.message == message &&
-      other.name == name;
+      other.name == name &&
+      other.cause == cause;
 
   @override
-  int get hashCode => Object.hash(outcome, reason, message, name);
+  int get hashCode => Object.hash(outcome, reason, message, name, cause);
 
   @override
   String toString() => '${outcome.name}: $label';
@@ -140,6 +159,7 @@ class CapturedCall {
     this.masked = 0,
     this.requestFingerprint,
     this.verdicts = const [],
+    this.testerCause,
   });
 
   final int id;
@@ -183,6 +203,11 @@ class CapturedCall {
   /// order of the rules. Empty without a rule for it.
   final List<CallVerdict> verdicts;
 
+  /// The cause the tester picked for this call, which outranks every other
+  /// sign. Null to leave it to the status and the rules. Only counts while
+  /// the call [failed].
+  final QaIssueOrigin? testerCause;
+
   /// The verdict that decides the call: the most severe of [verdicts], the
   /// first one on a tie. Null without any.
   CallVerdict? get verdict {
@@ -196,7 +221,13 @@ class CapturedCall {
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
 
-  CapturedCall markedDuplicate({int? of, required int run}) => CapturedCall(
+  CapturedCall markedDuplicate({int? of, required int run}) => _copy(of, run, testerCause);
+
+  /// This call with the cause the tester picked; null hands it back to the
+  /// status and the rules.
+  CapturedCall withTesterCause(QaIssueOrigin? cause) => _copy(duplicateOf, duplicateRun, cause);
+
+  CapturedCall _copy(int? duplicateOf, int duplicateRun, QaIssueOrigin? testerCause) => CapturedCall(
     id: id,
     method: method,
     uri: uri,
@@ -210,11 +241,12 @@ class CapturedCall {
     responseBody: responseBody,
     responseBodyTruncated: responseBodyTruncated,
     error: error,
-    duplicateOf: of,
-    duplicateRun: run,
+    duplicateOf: duplicateOf,
+    duplicateRun: duplicateRun,
     masked: masked,
     requestFingerprint: requestFingerprint,
     verdicts: verdicts,
+    testerCause: testerCause,
   );
 
   /// True when the call had not finished when the screen was captured.
@@ -225,20 +257,35 @@ class CapturedCall {
   bool get failed => error != null || (statusCode != null && statusCode! >= 400) || (verdict?.outcome.failed ?? false);
 
   /// Which side most likely caused the call to fail; null when it did not
-  /// fail. The HTTP status speaks first, then the response rules, so a
-  /// `type = 3` rule that says [QaOutcome.serverError] makes a 200 a backend
-  /// issue.
+  /// fail. In order:
+  ///
+  /// 1. the cause the tester picked, [testerCause];
+  /// 2. no response, or HTTP 408: [QaIssueOrigin.network];
+  /// 3. the cause the deciding rule gives, from its `causes` or `causeWhen`;
+  /// 4. HTTP 5xx: backend; HTTP 4xx: app;
+  /// 5. a rule that says [QaOutcome.serverError]: backend; one that says
+  ///    [QaOutcome.error]: [QaIssueOrigin.unknown], as either side could be
+  ///    at fault;
+  /// 6. otherwise a response arrived and reading it failed in the app.
   QaIssueOrigin? get issue {
     if (!failed) return null;
+    if (testerCause case final cause?) return cause;
     final code = statusCode;
-    if (code == null) return QaIssueOrigin.network;
-    if (code == 408) return QaIssueOrigin.network;
+    if (code == null || code == 408) return QaIssueOrigin.network;
+    final decided = verdict;
+    final failure = decided != null && decided.outcome.failed ? decided : null;
+    if (failure?.cause case final cause?) return cause;
     if (code >= 500) return QaIssueOrigin.backend;
     if (code >= 400) return QaIssueOrigin.app;
-    // Otherwise a rule said error, or a response arrived and reading it
-    // failed in the app.
-    return verdict?.outcome == QaOutcome.serverError ? QaIssueOrigin.backend : QaIssueOrigin.app;
+    return switch (failure?.outcome) {
+      QaOutcome.serverError => QaIssueOrigin.backend,
+      QaOutcome.error => QaIssueOrigin.unknown,
+      _ => QaIssueOrigin.app,
+    };
   }
+
+  /// The tester picked the cause of this failed call.
+  bool get causeSetByTester => testerCause != null && failed;
 
   /// The status whose colour the call takes: a [verdict] can make a 200
   /// look like an error or a warning.
@@ -277,6 +324,7 @@ class CapturedCall {
     'duplicateRun': duplicateRun,
     'masked': masked,
     'verdicts': [for (final v in verdicts) v.toJson()],
+    'testerCause': testerCause?.name,
   };
 
   factory CapturedCall.fromJson(Map<String, Object?> json) {
@@ -307,6 +355,7 @@ class CapturedCall {
         {'verdict': final Map<Object?, Object?> one} => [CallVerdict.fromJson(_map(one))],
         _ => const [],
       },
+      testerCause: QaIssueOrigin.values.asNameMap()[json['testerCause']],
     );
   }
 }
@@ -536,6 +585,22 @@ class Capture {
       hasScreenshot: hasScreenshot ?? this.hasScreenshot,
     );
   }
+
+  /// This capture with the cause the tester picked for the call [callId];
+  /// null hands that call back to the status and the rules.
+  Capture withCallCause(int callId, QaIssueOrigin? cause) => Capture(
+    id: id,
+    createdAt: createdAt,
+    route: route,
+    environment: environment,
+    note: note,
+    blocker: blocker,
+    calls: [for (final c in calls) c.id == callId ? c.withTesterCause(cause) : c],
+    hiddenImageCalls: hiddenImageCalls,
+    layoutIssues: layoutIssues,
+    errors: errors,
+    hasScreenshot: hasScreenshot,
+  );
 
   Capture copyWith({String? note, bool? blocker, bool? hasScreenshot}) => Capture(
     id: id,

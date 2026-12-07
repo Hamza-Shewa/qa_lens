@@ -64,6 +64,11 @@ QaLens(
       values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
       otherwise: QaOutcome.error,
       message: 'messages',
+      causes: {2: QaIssueOrigin.app},
+      causeWhen: [
+        QaCauseMatch(messageContains: 'لايوجد بيانات', cause: QaIssueOrigin.backend),
+        QaCauseMatch(urlContains: '/CustomerInfo/', cause: QaIssueOrigin.backend),
+      ],
     ),
   ],
   child: const MyApp(),
@@ -72,7 +77,13 @@ QaLens(
 
 - Outcomes, least to most severe: `success`, `info` (blue), `warning` (amber), `error` and `serverError` (red). `error` and `serverError` count as failed everywhere, with the field's value and the server's message.
 - Every rule that finds its field adds a chip to the call, in the app and in both reports: its `name`, or else the field and value (`type = 3`), and what it means (`Backend · Server error`). Several rules on one call each get a chip; the most severe decides the call's colour and whether it failed.
-- Each failed call also gets a cause chip: **Backend issue** for a 5xx or `serverError`, **App issue** for a 4xx or `error`, **Network issue** when no response came (or a 408). The status code speaks first, so a 404 stays an app issue whatever the body says.
+- Each failed call also gets a cause chip, decided in this order:
+  1. the cause the tester picked: open the call on a saved capture and tap **Change cause**. The chip then says "set by tester", in the app and in both reports, and **Let the rules decide** hands it back;
+  2. **Network issue** when no response came, or a 408;
+  3. the cause the deciding rule gives: the first `causeWhen` that matches, else its `causes` entry for the value. A `QaCauseMatch` checks text in the rule's `message` (any item of a list, read before masking), in the full URL, or both, ignoring case;
+  4. **Backend issue** for a 5xx, **App issue** for a 4xx;
+  5. **Backend issue** for `serverError`, and **Cause unknown** (grey) for `error`, as the same value can be either side's fault.
+- A rule's cause only counts when the rule says the call failed.
 - `field` and `message` are dotted JSON paths: `meta.status`, `errors.0.code`.
 - No field, or a body that isn't JSON, falls back to the status code.
 - A rule never clears an HTTP 4xx, 5xx or network error.

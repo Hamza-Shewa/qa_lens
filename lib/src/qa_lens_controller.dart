@@ -336,6 +336,24 @@ class QaLensController extends ChangeNotifier {
     });
   }
 
+  /// Saves [cause] as the tester's pick for the call [callId] of [capture];
+  /// null hands that call back to the status and the rules. Starts from the
+  /// capture as saved now, so an edit made meanwhile is kept. Returns null,
+  /// and saves nothing, when the capture is no longer in [captures].
+  Future<Capture?> setCallCause(Capture capture, int callId, QaIssueOrigin? cause) async {
+    if (!enabled) return null;
+    return _inTurn(() async {
+      final current = _captures.where((c) => c.id == capture.id).firstOrNull;
+      // Deleted meanwhile: writing it would bring it back.
+      if (current == null) return null;
+      final updated = current.withCallCause(callId, cause);
+      await _repository.save(updated);
+      _captures = [for (final c in _captures) c.id == updated.id ? updated : c];
+      notifyListeners();
+      return updated;
+    });
+  }
+
   Future<Uint8List?> screenshotOf(String captureId) => _repository.screenshot(captureId);
 
   /// Deletes [capture]; [undoDelete] brings back the last one deleted.

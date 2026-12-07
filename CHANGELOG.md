@@ -1,3 +1,10 @@
+## Unreleased
+
+- A response rule can say whose fault a failed call is: `causes` by value (`{2: QaIssueOrigin.app}`), or `causeWhen` with a `QaCauseMatch` on the message or URL (`messageContains: 'No data'` → backend), checked first. A cause from a rule outranks the guess from a 4xx or 5xx.
+- The tester can change the cause of a failed call on a saved capture (**Change cause**), or hand it back to the rules. The chip says "set by tester", in the app and in both reports. `CapturedCall.testerCause` and `QaLensController.setCallCause` hold and save it.
+- Breaking: a rule's `error` with no cause from the rule or the tester is now **Cause unknown** (`QaIssueOrigin.unknown`, grey), not an app issue: the same `type = 2` can be the app's fault or the backend's. A `switch` on `QaIssueOrigin` needs the new value.
+- Fix: in the HTML report the cause chip took the style of the layout issue boxes (a large bordered card) because both used the `issue` class. It is now `cause`.
+
 ## 0.2.0
 
 - `QaOutcome.serverError`: a response rule can say the backend broke (`type: 3`, say). The call counts as failed and is always flagged as a backend issue.

@@ -117,6 +117,17 @@ class _CapturesPageState extends State<CapturesPage> {
     }
   }
 
+  Future<void> _setCause(Capture capture, CapturedCall call, QaIssueOrigin? cause) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final strings = QaStrings.of(context);
+    try {
+      await _controller.setCallCause(capture, call.id, cause);
+    } on Object catch (error, stack) {
+      TidyLog.e('Could not save the cause of a call', tag: 'qa_lens', error: error, stackTrace: stack);
+      _tell(messenger, strings.causeSaveFailed);
+    }
+  }
+
   Future<void> _open(Capture capture) async {
     // The capture as the detail page last showed it, which an edit changes.
     var shown = capture;
@@ -133,6 +144,7 @@ class _CapturesPageState extends State<CapturesPage> {
               screenshot: _thumbnail(current),
               redactionDisabled: !_controller.config.redact,
               onEdit: onEdit == null ? null : () => onEdit(current),
+              onSetCause: (call, cause) => _setCause(current, call, cause),
             );
           },
         ),

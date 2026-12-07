@@ -116,9 +116,9 @@ void main() {
     expect(find.text('200'), findsOneWidget);
     expect(find.text('200 OK'), findsOneWidget);
     expect(tester.widget<Text>(find.text('الرصيد غير كاف')).textDirection, TextDirection.rtl);
-    // The watcher's chip, and who is to blame.
+    // The watcher's chip, and no blame without a cause.
     expect(find.text('\u2068type = 2\u2069 · Error'), findsOneWidget);
-    expect(find.text('App issue'), findsOneWidget);
+    expect(find.text('Cause unknown'), findsOneWidget);
 
     await tapAndSettle(tester, find.text('/api/transfer'));
     expect(find.text('Response says'), findsOneWidget);
@@ -208,6 +208,52 @@ void main() {
     expect(Directionality.of(tester.element(chip)), TextDirection.rtl);
     // The isolated field keeps its own order: "type" left of "3".
     expect(drawn(tester, chip, 'type').left, lessThan(drawn(tester, chip, '3').left));
+  });
+
+  CapturedCall withCause({QaIssueOrigin? rule, QaIssueOrigin? tester}) => CapturedCall(
+    id: 6,
+    method: 'GET',
+    uri: Uri.parse('https://qa.example.com/api/kyc'),
+    startedAt: DateTime(2026, 12, 7, 10),
+    statusCode: 200,
+    verdicts: [CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', cause: rule)],
+    testerCause: tester,
+  );
+
+  testWidgets('the cause a rule sets is shown, and one the tester set says so', (tester) async {
+    await pumpSheet(tester, draft(calls: [withCause(rule: QaIssueOrigin.backend)]));
+    await tapAndSettle(tester, find.text('1 HTTP call'));
+    expect(find.text('Backend issue'), findsOneWidget);
+
+    await pumpSheet(
+      tester,
+      draft(
+        calls: [withCause(rule: QaIssueOrigin.backend, tester: QaIssueOrigin.app)],
+      ),
+    );
+    await tapAndSettle(tester, find.text('1 HTTP call'));
+    expect(find.text('App issue · set by tester'), findsOneWidget);
+    expect(find.text('Backend issue'), findsNothing);
+    // A capture still in the sheet is not saved yet: nothing to change.
+    await tapAndSettle(tester, find.text('/api/kyc'));
+    expect(find.text('Change cause'), findsNothing);
+  });
+
+  testWidgets('in Arabic the unknown and tester causes are in Arabic', (tester) async {
+    await pumpSheet(
+      tester,
+      draft(
+        calls: [
+          withCause(),
+          withCause(tester: QaIssueOrigin.network),
+        ],
+      ),
+      locale: 'ar',
+    );
+    await tapAndSettle(tester, find.text(const QaStringsAr().httpCalls(2)));
+
+    expect(find.text('السبب غير معروف'), findsOneWidget);
+    expect(find.text('مشكلة في الشبكة · حدده المختبِر'), findsOneWidget);
   });
 
   testWidgets('in Arabic a duration still reads number first', (tester) async {

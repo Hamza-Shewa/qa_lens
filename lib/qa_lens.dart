@@ -3,7 +3,7 @@
 library;
 
 export 'src/domain/capture.dart';
-export 'src/domain/response_rule.dart' show QaResponseRule;
+export 'src/domain/response_rule.dart' show QaCauseMatch, QaResponseRule;
 export 'src/qa_lens.dart' show QaLens;
 export 'src/qa_lens_config.dart';
 export 'src/qa_lens_controller.dart' show QaLensController;
