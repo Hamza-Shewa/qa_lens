@@ -11,7 +11,6 @@ import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/report/report_fonts.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
-import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 import 'pdf_text.dart';
 
@@ -105,7 +104,7 @@ final rejected = CapturedCall(
   startedAt: DateTime(2026, 12, 4, 14, 38),
   duration: const Duration(milliseconds: 90),
   statusCode: 200,
-  verdict: const CallVerdict(outcome: HttpOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+  verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
 );
 
 final rejectedEntry = ReportEntry(
@@ -118,6 +117,27 @@ final rejectedEntry = ReportEntry(
   ),
 );
 
+/// A call that failed by its status, and what a rule said about it.
+CapturedCall judged(int id, int status, QaOutcome outcome, String reason) => CapturedCall(
+  id: id,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer/$id'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: status,
+  verdict: CallVerdict(outcome: outcome, reason: reason),
+);
+
+ReportEntry entryWith(List<CapturedCall> calls) => ReportEntry(
+  Capture(
+    id: 'judged',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: calls,
+  ),
+);
+
 void main() {
   test('a 200 the body calls a failure is listed with the failed calls', () async {
     final text = await textOf(english(), [rejectedEntry]);
@@ -125,6 +145,33 @@ void main() {
     expect(text, contains('type = 2'));
     expect(text, contains('Limit <b>reached</b>'));
     expect(text, isNot(contains('200 OK')));
+    // The summary says what failed it, not just "200".
+    expect(text, contains('1 failed (type = 2)'));
+  });
+
+  test('a rule\'s verdict is a chip in the calls table, unless it says success', () async {
+    final text = await textOf(english(), [
+      entryWith([
+        judged(1, 500, QaOutcome.error, 'type = 2'),
+        judged(2, 200, QaOutcome.warning, 'type = 4'),
+        judged(3, 200, QaOutcome.success, 'type = 1'),
+      ]),
+    ]);
+
+    // In the table, and again under the failed call.
+    expect(RegExp('type = 2').allMatches(text), hasLength(2));
+    expect(RegExp('type = 4').allMatches(text), hasLength(1));
+    expect(text, isNot(contains('type = 1')));
+  });
+
+  test('under a failed call the rule\'s word is labelled, even when it says success', () async {
+    final text = await textOf(english(), [
+      entryWith([judged(1, 404, QaOutcome.success, 'type = 1')]),
+    ]);
+
+    expect(text, contains('Response says'));
+    expect(RegExp('type = 1').allMatches(text), hasLength(1), reason: 'not in the table: it says success');
+    expect(text, contains('1 failed (404)'));
   });
 
   test('the cover has the app, the totals and the redaction note', () async {

@@ -9,6 +9,7 @@ import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/qa_lens_config.dart';
 import 'package:qa_lens/src/qa_lens_controller.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';
+import 'package:qa_lens/src/ui/captures_page.dart';
 import 'package:qa_lens/src/ui/floating_button.dart';
 import 'package:qa_lens/src/ui/markup/markup_page.dart';
 import 'package:qa_lens/src/ui/qa_lens_overlay.dart';
@@ -218,6 +219,18 @@ void main() {
           .textDirection,
       TextDirection.ltr,
     );
+    await unmount(tester);
+  });
+
+  testWidgets('the list keeps one screenshot per capture, however often it is edited', (tester) async {
+    await openDetail(tester, png: Uint8List.fromList([1, 2, 3]));
+    for (var i = 0; i < 3; i++) {
+      await controller.update(controller.captures.last, note: 'Edit $i', blocker: false);
+      await tester.pumpAndSettle();
+    }
+
+    final list = tester.state(find.byType(CapturesPage, skipOffstage: false)) as dynamic;
+    expect(list.debugThumbnailCount, 2);
     await unmount(tester);
   });
 }

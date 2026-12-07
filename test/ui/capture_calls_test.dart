@@ -9,7 +9,6 @@ import 'package:qa_lens/src/ui/calls_page.dart';
 import 'package:qa_lens/src/ui/capture_sheet.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
 import 'package:qa_lens/src/ui/theme/qa_lens_theme.dart';
-import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 CapturedCall call(int id, String path, {int status = 200}) => CapturedCall(
   id: id,
@@ -106,7 +105,7 @@ void main() {
       startedAt: DateTime(2026, 12, 7, 10),
       duration: const Duration(milliseconds: 90),
       statusCode: 200,
-      verdict: const CallVerdict(outcome: HttpOutcome.error, reason: 'type = 2', message: 'الرصيد غير كاف'),
+      verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'الرصيد غير كاف'),
     );
     await pumpSheet(tester, draft(calls: [call(1, '/api/ads'), rejected]));
     expect(find.text('1 failed'), findsOneWidget);
@@ -162,7 +161,7 @@ void main() {
       uri: Uri.parse('https://qa.example.com/api/transfer'),
       startedAt: DateTime(2026, 12, 7, 10),
       statusCode: 200,
-      verdict: const CallVerdict(outcome: HttpOutcome.error, reason: 'type = 2', message: 'No funds'),
+      verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'No funds'),
     );
     await pumpSheet(tester, draft(calls: [rejected]), locale: 'ar');
     await tapAndSettle(tester, find.text(const QaStringsAr().httpCalls(1)));

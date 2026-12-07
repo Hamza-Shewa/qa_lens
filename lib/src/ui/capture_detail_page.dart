@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 import '../domain/capture.dart';
 import '../network/redactor.dart';
@@ -376,14 +375,14 @@ class _CallTileState extends State<CallTile> {
                               style: mono.copyWith(fontSize: 13, height: 20 / 13),
                             ),
                           ),
-                          if (call.verdict case final verdict? when verdict.outcome != HttpOutcome.success) ...[
+                          if (call.verdict case final verdict? when verdict.outcome != QaOutcome.success) ...[
                             const SizedBox(height: 4),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 ExcludeSemantics(
                                   child: Icon(
-                                    verdict.outcome == HttpOutcome.error ? Icons.error_outline : Icons.info_outline,
+                                    verdict.outcome == QaOutcome.error ? Icons.error_outline : Icons.info_outline,
                                     size: 16,
                                     color: tone.text,
                                   ),

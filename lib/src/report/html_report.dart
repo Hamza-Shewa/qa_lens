@@ -285,8 +285,15 @@ class HtmlReport {
                 : '2',
           );
     final verdict = call.verdict;
-    final verdictChip = verdict != null && call.overruled
-        ? '<span class="chip c-$tone"><bdi dir="ltr">${_e(verdict.reason)}</bdi></span>'
+    final ruleTone = switch (verdict?.outcome) {
+      QaOutcome.success => '2',
+      QaOutcome.info => '3',
+      QaOutcome.warning => '4',
+      QaOutcome.error => '5',
+      null => '',
+    };
+    final verdictChip = verdict != null && verdict.outcome != QaOutcome.success
+        ? '<span class="chip c-$ruleTone"><bdi dir="ltr">${_e(verdict.reason)}</bdi></span>'
         : '';
     final statusChip = '<span class="chip${tone.isEmpty ? '' : ' c-$tone'}">${_e(status)}</span>';
     final duration = call.duration == null ? '—' : s.durationText(call.duration!);
@@ -319,7 +326,7 @@ class HtmlReport {
     if (verdict != null) {
       final message = verdict.message;
       out.write(
-        '<p class="verdict"${tone.isEmpty ? '' : ' style="color:var(--s$tone)"'}>${_e(s.responseRule)}: '
+        '<p class="verdict" style="color:var(--s$ruleTone)">${_e(s.responseRule)}: '
         '<code dir="ltr">${_e(verdict.reason)}</code>${message == null ? '' : ' · <bdi>${_e(message)}</bdi>'}</p>',
       );
     }

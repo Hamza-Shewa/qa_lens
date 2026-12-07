@@ -1,5 +1,21 @@
 import 'package:flutter/foundation.dart';
-import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
+
+/// What a `QaResponseRule` says a response means. The names match the
+/// outcomes of `http_rules` in `tidy_log.yaml`.
+enum QaOutcome {
+  /// The call did what it was asked.
+  success,
+
+  /// Worth knowing, not a failure. Shown in blue.
+  info,
+
+  /// Not a failure, but worth a look. Shown in amber.
+  warning,
+
+  /// The call failed, whatever its status code: counted as failed and shown
+  /// in red.
+  error,
+}
 
 /// Where the app was when something happened.
 @immutable
@@ -39,7 +55,7 @@ class RouteInfo {
 class CallVerdict {
   const CallVerdict({required this.outcome, required this.reason, this.message});
 
-  final HttpOutcome outcome;
+  final QaOutcome outcome;
 
   /// The field that decided and its value: `type = 2`.
   final String reason;
@@ -50,7 +66,7 @@ class CallVerdict {
   Map<String, Object?> toJson() => {'outcome': outcome.name, 'reason': reason, 'message': message};
 
   factory CallVerdict.fromJson(Map<String, Object?> json) => CallVerdict(
-    outcome: HttpOutcome.values.asNameMap()[json['outcome']] ?? HttpOutcome.info,
+    outcome: QaOutcome.values.asNameMap()[json['outcome']] ?? QaOutcome.info,
     reason: json['reason'] as String? ?? '',
     message: json['message'] as String?,
   );
@@ -149,8 +165,7 @@ class CapturedCall {
 
   /// A network error, a 4xx/5xx response, or a response whose body says it
   /// failed.
-  bool get failed =>
-      error != null || (statusCode != null && statusCode! >= 400) || verdict?.outcome == HttpOutcome.error;
+  bool get failed => error != null || (statusCode != null && statusCode! >= 400) || verdict?.outcome == QaOutcome.error;
 
   /// The status whose colour the call takes: a [verdict] can make a 200
   /// look like an error or a warning.
@@ -158,8 +173,8 @@ class CapturedCall {
     final code = statusCode;
     if (failed) return code != null && code >= 400 ? code : 599;
     return switch (verdict?.outcome) {
-      HttpOutcome.warning => 400,
-      HttpOutcome.info => 300,
+      QaOutcome.warning => 400,
+      QaOutcome.info => 300,
       _ => code,
     };
   }
@@ -168,7 +183,7 @@ class CapturedCall {
   /// the status code would mislead.
   bool get overruled {
     final code = statusCode;
-    return code != null && code < 400 && verdict != null && verdict!.outcome != HttpOutcome.success;
+    return code != null && code < 400 && verdict != null && verdict!.outcome != QaOutcome.success;
   }
 
   Map<String, Object?> toJson() => {

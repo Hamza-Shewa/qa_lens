@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 import 'capture.dart';
 
@@ -13,8 +12,8 @@ import 'capture.dart';
 ///   responseRules: const [
 ///     QaResponseRule(
 ///       field: 'type',
-///       values: {1: HttpOutcome.success, 3: HttpOutcome.info},
-///       otherwise: HttpOutcome.error,
+///       values: {1: QaOutcome.success, 3: QaOutcome.info},
+///       otherwise: QaOutcome.error,
 ///       message: 'messages',
 ///     ),
 ///   ],
@@ -35,10 +34,10 @@ class QaResponseRule {
   final String field;
 
   /// What each value of [field] means.
-  final Map<Object?, HttpOutcome> values;
+  final Map<Object?, QaOutcome> values;
 
   /// What any other value means; null leaves the call to its HTTP status.
-  final HttpOutcome? otherwise;
+  final QaOutcome? otherwise;
 
   /// The path of a text to show as the reason: a string, or the first item
   /// of a list.
@@ -46,7 +45,7 @@ class QaResponseRule {
 
   /// What this rule says about the decoded JSON [body], or null when it has
   /// no opinion.
-  HttpOutcome? judge(Object? body) {
+  QaOutcome? judge(Object? body) {
     final (found, value) = _lookup(body, field);
     if (!found) return null;
     final exact = values[value];

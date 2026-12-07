@@ -79,8 +79,8 @@ QaLens(
   responseRules: const [
     QaResponseRule(
       field: 'type',
-      values: {1: HttpOutcome.success, 2: HttpOutcome.error, 3: HttpOutcome.info},
-      otherwise: HttpOutcome.error,
+      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.info},
+      otherwise: QaOutcome.error,
       message: 'messages',
     ),
   ],
@@ -88,13 +88,14 @@ QaLens(
 )
 ```
 
-A call a rule marks as `error` counts as failed in the sheet, the list and both reports, with the field's value and the server's message. `warning` and `info` are coloured as such and not counted as failed.
+A call a rule marks as `error` counts as failed in the sheet, the list and both reports, with the field's value and the server's message. `warning` and `info` are coloured amber and blue and not counted as failed. In both reports, what a rule said (`type = 2`) is a chip on the call in that colour; a rule that says `success` adds no chip.
 
 - `field` and `message` are paths in the JSON body, dotted for nested values: `meta.status`, `errors.0.code`.
 - The first rule with an opinion wins. A response without the field, or one that is not JSON, is left to its status code.
 - A rule never clears an HTTP 4xx, 5xx or network error.
 - A body longer than `maxBodyBytes` is cut short, so it cannot be read.
 - The parts match `http_rules` in `tidy_log.yaml`, but qa_lens does not read that file: write the rules in code.
+- A rule reads the body before secrets are masked, so a rule on a masked field (`pinStatus`, say) still decides the colour and the failed count, while its value shows as `***`.
 
 ## How it works
 

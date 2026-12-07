@@ -34,6 +34,10 @@ class _CapturesPageState extends State<CapturesPage> {
   /// so a replaced screenshot is read again.
   final _thumbnails = <Capture, Future<Uint8List?>>{};
 
+  /// How many screenshots are kept, for tests.
+  @visibleForTesting
+  int get debugThumbnailCount => _thumbnails.length;
+
   QaLensController get _controller => widget.controller;
 
   Future<Uint8List?> _thumbnail(Capture capture) =>
@@ -112,6 +116,9 @@ class _CapturesPageState extends State<CapturesPage> {
       listenable: _controller,
       builder: (context, _) {
         final captures = _controller.captures;
+        // Edited and deleted versions are not shown again: let them go.
+        final live = Set<Capture>.identity()..addAll(captures);
+        _thumbnails.removeWhere((capture, _) => !live.contains(capture));
         return Scaffold(
           appBar: AppBar(
             title: Text(strings.captures),

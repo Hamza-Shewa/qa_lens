@@ -11,8 +11,8 @@ import 'package:qa_lens/src/services/route_resolver.dart';
 /// A response envelope whose `type` field carries the real result.
 const envelope = QaResponseRule(
   field: 'type',
-  values: {1: HttpOutcome.success, 2: HttpOutcome.error, 3: HttpOutcome.info},
-  otherwise: HttpOutcome.error,
+  values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.info},
+  otherwise: QaOutcome.error,
   message: 'messages',
 );
 
@@ -55,12 +55,12 @@ void main() {
   });
 
   for (final (body, outcome, failed, tone) in [
-    ({'type': 1}, HttpOutcome.success, false, 200),
-    ({'type': '1'}, HttpOutcome.success, false, 200),
-    ({'type': 3}, HttpOutcome.info, false, 300),
+    ({'type': 1}, QaOutcome.success, false, 200),
+    ({'type': '1'}, QaOutcome.success, false, 200),
+    ({'type': 3}, QaOutcome.info, false, 300),
     // Any other value is an error, as `otherwise` says.
-    ({'type': 9}, HttpOutcome.error, true, 599),
-    ({'type': null}, HttpOutcome.error, true, 599),
+    ({'type': 9}, QaOutcome.error, true, 599),
+    ({'type': null}, QaOutcome.error, true, 599),
   ]) {
     test('$body is $outcome', () {
       final call = judged(body);
@@ -75,7 +75,7 @@ void main() {
     final call = judged(
       {'status': 'warning'},
       rules: const [
-        QaResponseRule(field: 'status', values: {'WARNING': HttpOutcome.warning}),
+        QaResponseRule(field: 'status', values: {'WARNING': QaOutcome.warning}),
       ],
     );
 
@@ -116,22 +116,22 @@ void main() {
         'type': 1,
       },
       rules: const [
-        QaResponseRule(field: 'missing', otherwise: HttpOutcome.warning),
-        QaResponseRule(field: 'meta.codes.0', values: {'e1': HttpOutcome.error}),
+        QaResponseRule(field: 'missing', otherwise: QaOutcome.warning),
+        QaResponseRule(field: 'meta.codes.0', values: {'e1': QaOutcome.error}),
         envelope,
       ],
     );
 
-    expect((call.verdict!.outcome, call.verdict!.reason), (HttpOutcome.error, 'meta.codes.0 = E1'));
+    expect((call.verdict!.outcome, call.verdict!.reason), (QaOutcome.error, 'meta.codes.0 = E1'));
   });
 
   test('the verdict is decided on the real value but never shows a masked one', () {
     const rules = [
-      QaResponseRule(field: 'token', values: {'expired': HttpOutcome.error}, message: 'password'),
+      QaResponseRule(field: 'token', values: {'expired': QaOutcome.error}, message: 'password'),
     ];
     final call = judged({'token': 'expired', 'password': 'hunter2'}, rules: rules);
 
-    expect(call.verdict!.outcome, HttpOutcome.error);
+    expect(call.verdict!.outcome, QaOutcome.error);
     final shown = '${call.verdict!.reason} ${call.verdict!.message}';
     expect(shown, isNot(contains('expired')));
     expect(shown, isNot(contains('hunter2')));
@@ -145,7 +145,7 @@ void main() {
 
     expect(
       (read.failed, read.verdict!.outcome, read.verdict!.reason, read.verdict!.message),
-      (true, HttpOutcome.error, 'type = 2', 'No'),
+      (true, QaOutcome.error, 'type = 2', 'No'),
     );
   });
 
