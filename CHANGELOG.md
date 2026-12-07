@@ -1,3 +1,9 @@
+## 0.1.2
+
+- Fix: Arabic PDF reports lost the space after a word ending in ر (and other letters whose tail reaches past their box): "تقريرضمان الجودة" is now "تقرير ضمان الجودة".
+- Fix: the "Possible duplicates" total on the PDF cover lost its label.
+- Shorter README with screenshots of the app and both reports. The full reference moved to `doc/details.md`.
+
 ## 0.1.1
 
 - `responseRules`: read a call's real result from its response body, for backends that answer 200 to everything. Each rule maps values to a `QaOutcome`, and the reports show what it said as a coloured chip.

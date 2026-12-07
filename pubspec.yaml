@@ -1,6 +1,6 @@
 name: qa_lens
 description: "One wrapper widget for QA builds: capture the screen, its full route, its HTTP calls and its overflow errors, add a note, and share everything as a PDF or HTML report."
-version: 0.1.1
+version: 0.1.2
 repository: https://github.com/Hamza-Shewa/qa_lens
 topics:
   - qa
@@ -8,6 +8,17 @@ topics:
   - bug-report
   - debugging
   - http
+screenshots:
+  - description: "The capture sheet: route, screenshot, HTTP calls, a layout overflow, an error and a note."
+    path: doc/images/capture-sheet.png
+  - description: "The captures list with a blocker, failed calls and a possible duplicate."
+    path: doc/images/captures-list.png
+  - description: "The PDF report cover: totals and the contents list, blockers first."
+    path: doc/images/pdf-cover.png
+  - description: "A PDF report page for one capture: screenshot, note, calls and the failed call's bodies."
+    path: doc/images/pdf-report.png
+  - description: "The HTML report: totals, filters and every request in full."
+    path: doc/images/html-report.png
 
 environment:
   sdk: ^3.13.0

@@ -173,9 +173,11 @@ class PdfReport {
   );
 
   pw.Widget _statTiles(ReportStats s) {
+    // Tall enough for a label on two lines ("Possible duplicates" in six
+    // tiles): a label that does not fit is dropped, not cut.
     pw.Widget tile(int value, String label, ui.Color color, {bool highlight = false}) => pw.Expanded(
       child: pw.Container(
-        height: 68,
+        height: 78,
         padding: const pw.EdgeInsets.all(8),
         decoration: pw.BoxDecoration(
           color: _pdf(highlight && value > 0 ? _colors.blockerTint : _colors.surface),
@@ -1043,12 +1045,12 @@ class PdfReport {
 /// of the fonts has is always drawn.
 class _Fonts {
   _Fonts(ReportFonts files, {required this._rtl})
-    : latin = pw.Font.ttf(files[ReportFonts.sansRegular]),
-      latinBold = pw.Font.ttf(files[ReportFonts.sansSemiBold]),
-      arabic = pw.Font.ttf(files[ReportFonts.arabicRegular]),
-      arabicBold = pw.Font.ttf(files[ReportFonts.arabicSemiBold]),
-      mono = pw.Font.ttf(files[ReportFonts.monoRegular]),
-      monoMedium = pw.Font.ttf(files[ReportFonts.monoMedium]) {
+    : latin = _AdvanceFont(files[ReportFonts.sansRegular]),
+      latinBold = _AdvanceFont(files[ReportFonts.sansSemiBold]),
+      arabic = _AdvanceFont(files[ReportFonts.arabicRegular]),
+      arabicBold = _AdvanceFont(files[ReportFonts.arabicSemiBold]),
+      mono = _AdvanceFont(files[ReportFonts.monoRegular]),
+      monoMedium = _AdvanceFont(files[ReportFonts.monoMedium]) {
     // The same table pdf looks a character up in (`isRuneSupported`).
     for (final (font, file) in [
       (latin, ReportFonts.sansRegular),
@@ -1086,4 +1088,29 @@ class _Fonts {
   /// Whether [font] itself has [rune]. False for a font that is not one of
   /// these.
   bool has(pw.Font? font, int rune) => _runes[font]?.contains(rune) ?? false;
+}
+
+/// A TrueType face whose glyphs pdf lays out by their advance alone.
+///
+/// pdf places each word of a right-to-left line by its ink, from the left
+/// edge of its first glyph to the right edge of its last. A glyph whose ink
+/// reaches past its advance, as the tail of a final ر does, moves its word
+/// that far, and the space before the next word shrinks or goes:
+/// "تقريرضمان الجودة". Measured by their advance, words sit one space apart
+/// as in any other text layout. Glyphs are still drawn whole.
+class _AdvanceFont extends pw.TtfFont {
+  _AdvanceFont(super.data);
+
+  @override
+  PdfFont buildFont(PdfDocument pdfDocument) => _AdvancePdfFont(pdfDocument, data);
+}
+
+class _AdvancePdfFont extends PdfTtfFont {
+  _AdvancePdfFont(super.pdfDocument, super.bytes);
+
+  @override
+  PdfFontMetrics glyphMetrics(int charCode) {
+    final metrics = super.glyphMetrics(charCode);
+    return metrics.copyWith(left: 0, right: metrics.advanceWidth, leftBearing: 0);
+  }
 }
