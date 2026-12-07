@@ -172,11 +172,11 @@ void main() {
     Future<bool Function(Color)> fillsOf(List<CapturedCall> calls) async {
       final doc = await english().document(info, [entryWith(calls)]);
       final raw = latin1.decode(await doc.save());
-      final fills = [
+      final fills = <List<double>>[
         for (final m in RegExp(r'(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) rg').allMatches(raw))
           [for (var i = 1; i <= 3; i++) double.parse(m.group(i)!)],
       ];
-      return (color) => fills.any(
+      return (Color color) => fills.any(
         (f) => (f[0] - color.r).abs() < 0.003 && (f[1] - color.g).abs() < 0.003 && (f[2] - color.b).abs() < 0.003,
       );
     }
