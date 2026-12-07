@@ -7,6 +7,7 @@ import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/report/html_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 final t = DateTime(2026, 12, 4, 14, 38, 11, 402);
 
@@ -84,7 +85,39 @@ Future<EncodedImage?> fakeEncode(Uint8List png) async =>
 Future<String> html({QaStrings strings = const QaStringsEn(), bool redacted = true}) =>
     HtmlReport(strings: strings, encode: fakeEncode).html(info(redacted: redacted), entries());
 
+final rejected = CapturedCall(
+  id: 20,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: 200,
+  verdict: const CallVerdict(outcome: HttpOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+);
+
+final rejectedEntry = ReportEntry(
+  Capture(
+    id: 'rejected',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: [rejected],
+  ),
+);
+
 void main() {
+  test('a 200 the body calls a failure is shown and filtered as failed', () async {
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [rejectedEntry]);
+
+    expect(page, contains('<li class="call failed">'));
+    expect(page, contains('<span class="chip c-5">200</span>'));
+    expect(page, isNot(contains('200 OK')));
+    expect(
+      page,
+      contains('Response says: <code dir="ltr">type = 2</code> · <bdi>Limit &lt;b&gt;reached&lt;/b&gt;</bdi>'),
+    );
+  });
+
   test('one offline file: nothing is loaded from the network', () async {
     final page = await html();
 

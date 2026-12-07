@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
+import 'calls_page.dart';
 import 'l10n/qa_strings.dart';
 import 'markup/markup.dart';
 import 'markup/markup_page.dart';
+import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
 
@@ -22,17 +24,19 @@ class CaptureReview {
   final MarkupResult? markup;
 }
 
-/// The "New capture" sheet (design MASTER §5.2). Pops with a [CaptureReview]
-/// on save and with null when the capture is discarded.
+/// The "New capture" sheet (design MASTER §5.2), and with [saved] the sheet
+/// that edits a saved capture. Pops with a [CaptureReview] on save and with
+/// null when the capture or the changes are discarded.
 ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
   BuildContext context,
   CaptureDraft draft, {
-  required VoidCallback onOpenCaptures,
+  VoidCallback? onOpenCaptures,
+  CaptureReview? saved,
   CaptureReview? initial,
 }) {
   final theme = Theme.of(context);
   return ModalBottomSheetRoute<CaptureReview>(
-    builder: (_) => CaptureSheet(draft: draft, onOpenCaptures: onOpenCaptures, initial: initial),
+    builder: (_) => CaptureSheet(draft: draft, onOpenCaptures: onOpenCaptures, saved: saved, initial: initial),
     isScrollControlled: true,
     useSafeArea: true,
     // The sheet handles its own drag so that a typed note is never lost
@@ -53,10 +57,16 @@ ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
 }
 
 class CaptureSheet extends StatefulWidget {
-  const CaptureSheet({super.key, required this.draft, required this.onOpenCaptures, this.initial});
+  const CaptureSheet({super.key, required this.draft, this.onOpenCaptures, this.saved, this.initial});
 
   final CaptureDraft draft;
-  final VoidCallback onOpenCaptures;
+
+  /// The list button in the header; null hides it.
+  final VoidCallback? onOpenCaptures;
+
+  /// The note and blocker flag as saved, when editing a saved capture; null
+  /// for a new one.
+  final CaptureReview? saved;
 
   /// What the tester had entered before, when the sheet is shown again
   /// after a save failed.
@@ -69,9 +79,9 @@ class CaptureSheet extends StatefulWidget {
 }
 
 class _CaptureSheetState extends State<CaptureSheet> {
-  late final _note = TextEditingController(text: widget.initial?.note);
+  late final _note = TextEditingController(text: (widget.initial ?? widget.saved)?.note);
   final _scroll = ScrollController();
-  late bool _blocker = widget.initial?.blocker ?? false;
+  late bool _blocker = (widget.initial ?? widget.saved)?.blocker ?? false;
   late MarkupResult? _markup = widget.initial?.markup;
   bool _scrolled = false;
   double _dragOffset = 0;
@@ -95,8 +105,13 @@ class _CaptureSheetState extends State<CaptureSheet> {
 
   bool get _hasText => _note.text.trim().isNotEmpty;
 
-  /// Something the tester would lose by leaving: a note or a mark-up.
-  bool get _dirty => _hasText || _markup != null;
+  /// Something the tester would lose by leaving: a note or a mark-up, or
+  /// when editing, anything that differs from what is saved.
+  bool get _dirty {
+    final saved = widget.saved;
+    if (saved == null) return _hasText || _markup != null;
+    return _note.text.trim() != (saved.note ?? '') || _blocker != saved.blocker || _markup != null;
+  }
 
   void _save() => Navigator.of(context).pop(CaptureReview(note: _note.text, blocker: _blocker, markup: _markup));
 
@@ -110,6 +125,14 @@ class _CaptureSheetState extends State<CaptureSheet> {
     if (result == null || !mounted) return;
     setState(() => _markup = result.marks.isEmpty ? null : result);
   }
+
+  /// The sheet stays underneath, with what was typed.
+  void _viewCalls() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: CallsPage.routeName),
+      builder: (_) => CallsPage(calls: widget.draft.calls, redacted: widget.draft.environment.redacted),
+    ),
+  );
 
   /// Close, Discard and swipe down. They read the note directly rather than
   /// through PopScope, which only learns about new text on the next frame;
@@ -128,9 +151,11 @@ class _CaptureSheetState extends State<CaptureSheet> {
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(strings.discardTitle),
+        title: Text(widget.saved == null ? strings.discardTitle : strings.discardChangesTitle),
         content: Text(
-          !_hasText
+          widget.saved != null
+              ? strings.discardChangesBody
+              : !_hasText
               ? strings.discardMarkupOnlyBody
               : _markup != null
               ? strings.discardNoteAndMarkupBody
@@ -165,6 +190,7 @@ class _CaptureSheetState extends State<CaptureSheet> {
     final colors = QaColors.of(context);
     final text = Theme.of(context).textTheme;
     final draft = widget.draft;
+    final editing = widget.saved != null;
 
     return PopScope<CaptureReview>(
       canPop: !_dirty,
@@ -198,13 +224,17 @@ class _CaptureSheetState extends State<CaptureSheet> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: Semantics(header: true, child: Text(strings.newCapture, style: text.titleLarge)),
+                            child: Semantics(
+                              header: true,
+                              child: Text(editing ? strings.editCapture : strings.newCapture, style: text.titleLarge),
+                            ),
                           ),
-                          IconButton(
-                            tooltip: strings.openCaptures,
-                            onPressed: widget.onOpenCaptures,
-                            icon: const Icon(Icons.list),
-                          ),
+                          if (widget.onOpenCaptures != null)
+                            IconButton(
+                              tooltip: strings.openCaptures,
+                              onPressed: widget.onOpenCaptures,
+                              icon: const Icon(Icons.list),
+                            ),
                           IconButton(tooltip: strings.close, onPressed: _leave, icon: const Icon(Icons.close)),
                         ],
                       ),
@@ -231,10 +261,12 @@ class _CaptureSheetState extends State<CaptureSheet> {
                         draft: draft,
                         png: _markup?.png ?? draft.screenshotPng,
                         onMarkUp: MarkupPage.canEdit(draft.screenshotPng) ? _markUp : null,
+                        onViewCalls: draft.calls.isEmpty ? null : _viewCalls,
                       ),
                       const SizedBox(height: 24),
                       TextField(
                         controller: _note,
+                        textDirection: textDirectionOf(_note.text),
                         maxLength: CaptureSheet.noteMaxLength,
                         minLines: 3,
                         maxLines: 6,
@@ -264,11 +296,17 @@ class _CaptureSheetState extends State<CaptureSheet> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton(onPressed: _leave, child: Text(strings.discard)),
+                          child: OutlinedButton(
+                            onPressed: _leave,
+                            child: Text(editing ? strings.cancel : strings.discard),
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: FilledButton(onPressed: _save, child: Text(strings.saveCapture)),
+                          child: FilledButton(
+                            onPressed: _save,
+                            child: Text(editing ? strings.saveChanges : strings.saveCapture),
+                          ),
                         ),
                       ],
                     ),
@@ -284,7 +322,7 @@ class _CaptureSheetState extends State<CaptureSheet> {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({required this.draft, required this.png, this.onMarkUp});
+  const _Summary({required this.draft, required this.png, this.onMarkUp, this.onViewCalls});
 
   final CaptureDraft draft;
 
@@ -293,6 +331,9 @@ class _Summary extends StatelessWidget {
 
   /// Opens the mark-up editor; null when the screenshot cannot be edited.
   final VoidCallback? onMarkUp;
+
+  /// Opens the list of HTTP calls; null when there are none.
+  final VoidCallback? onViewCalls;
 
   @override
   Widget build(BuildContext context) {
@@ -306,7 +347,7 @@ class _Summary extends StatelessWidget {
     final png = this.png;
     final onMarkUp = this.onMarkUp;
 
-    Widget line(IconData icon, Color color, String label, [List<Widget> chips = const []]) => Padding(
+    Widget line(IconData icon, Color color, String label, [List<Widget> chips = const [], Widget? trailing]) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -327,9 +368,37 @@ class _Summary extends StatelessWidget {
               ],
             ),
           ),
+          ?trailing,
         ],
       ),
     );
+
+    /// A line that opens something: 48 dp high, with a chevron.
+    Widget link(VoidCallback onTap, IconData icon, String label, List<Widget> chips) => MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                line(icon, colors.accent, label, chips, Icon(Icons.chevron_right, size: 20, color: colors.accent)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final callChips = [
+      if (failed > 0) QaChip.failed(context, strings.failed(failed)),
+      if (duplicates > 0) QaChip.duplicate(context, strings.possibleDuplicates(duplicates)),
+    ];
+    final onViewCalls = this.onViewCalls;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -385,13 +454,12 @@ class _Summary extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (draft.environment.networkCapture)
-                line(Icons.swap_horiz, colors.muted, strings.httpCalls(draft.calls.length), [
-                  if (failed > 0) QaChip.failed(context, strings.failed(failed)),
-                  if (duplicates > 0) QaChip.duplicate(context, strings.possibleDuplicates(duplicates)),
-                ])
+              if (!draft.environment.networkCapture)
+                line(Icons.swap_horiz, colors.muted, strings.networkCaptureUnavailable)
+              else if (onViewCalls != null)
+                link(onViewCalls, Icons.swap_horiz, strings.httpCalls(draft.calls.length), callChips)
               else
-                line(Icons.swap_horiz, colors.muted, strings.networkCaptureUnavailable),
+                line(Icons.swap_horiz, colors.muted, strings.httpCalls(draft.calls.length)),
               if (draft.hiddenImageCalls > 0)
                 line(Icons.image_outlined, colors.muted, strings.imageRequests(draft.hiddenImageCalls)),
               if (overflows > 0)

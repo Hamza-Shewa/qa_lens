@@ -39,6 +39,20 @@ class CaptureDraft {
   final List<CapturedError> errors;
   final Uint8List? screenshotPng;
 
+  /// A saved capture opened again, to edit what was entered about it.
+  CaptureDraft.of(Capture capture, {Uint8List? screenshotPng})
+    : this(
+        id: capture.id,
+        createdAt: capture.createdAt,
+        route: capture.route,
+        environment: capture.environment,
+        calls: capture.calls,
+        hiddenImageCalls: capture.hiddenImageCalls,
+        layoutIssues: capture.layoutIssues,
+        errors: capture.errors,
+        screenshotPng: screenshotPng,
+      );
+
   /// The same draft with another screenshot, such as the one the tester
   /// marked up.
   CaptureDraft withScreenshot(Uint8List? png) => CaptureDraft(
@@ -53,22 +67,17 @@ class CaptureDraft {
     screenshotPng: png,
   );
 
-  Capture toCapture({String? note, bool blocker = false}) {
-    final trimmed = note?.trim();
-    return Capture(
-      id: id,
-      createdAt: createdAt,
-      route: route,
-      environment: environment,
-      note: trimmed == null || trimmed.isEmpty ? null : trimmed,
-      blocker: blocker,
-      calls: calls,
-      hiddenImageCalls: hiddenImageCalls,
-      layoutIssues: layoutIssues,
-      errors: errors,
-      hasScreenshot: screenshotPng != null,
-    );
-  }
+  Capture toCapture({String? note, bool blocker = false}) => Capture(
+    id: id,
+    createdAt: createdAt,
+    route: route,
+    environment: environment,
+    calls: calls,
+    hiddenImageCalls: hiddenImageCalls,
+    layoutIssues: layoutIssues,
+    errors: errors,
+    hasScreenshot: screenshotPng != null,
+  ).reviewed(note: note, blocker: blocker);
 }
 
 /// The screens qa_lens opens. Set by the QaLens overlay.
@@ -190,7 +199,9 @@ class QaLensController extends ChangeNotifier {
     final records = current == null ? const <CallRecord>[] : _calls?.callsOn(current) ?? const <CallRecord>[];
     final shown = config.captureImageRequests ? records : records.where((r) => !r.isImage).toList();
     final redactor = config.redact ? const Redactor() : Redactor.none;
-    final calls = markDuplicates([for (final r in shown) r.snapshot(redactor)], window: config.duplicateWindow);
+    final calls = markDuplicates([
+      for (final r in shown) r.snapshot(redactor, rules: config.responseRules),
+    ], window: config.duplicateWindow);
     final device = _device();
     final screenshot = await _screenshot();
     return CaptureDraft(
@@ -258,6 +269,22 @@ class QaLensController extends ChangeNotifier {
     _captures = [capture, ..._captures.where((c) => c.id != capture.id)];
     notifyListeners();
     return capture;
+  }
+
+  /// Changes the note and blocker flag of a saved capture and, when
+  /// [screenshotPng] is given, replaces its screenshot. The capture keeps its
+  /// place in the list.
+  Future<Capture?> update(Capture capture, {String? note, required bool blocker, Uint8List? screenshotPng}) async {
+    if (!enabled) return null;
+    final updated = capture.reviewed(
+      note: note,
+      blocker: blocker,
+      hasScreenshot: capture.hasScreenshot || screenshotPng != null,
+    );
+    await _repository.save(updated, screenshotPng: screenshotPng);
+    _captures = [for (final c in _captures) c.id == updated.id ? updated : c];
+    notifyListeners();
+    return updated;
   }
 
   Future<Uint8List?> screenshotOf(String captureId) => _repository.screenshot(captureId);

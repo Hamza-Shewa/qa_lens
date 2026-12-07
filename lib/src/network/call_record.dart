@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../domain/capture.dart';
+import '../domain/response_rule.dart';
 import 'redactor.dart';
 
 /// Keeps at most [limit] bytes of a body and remembers whether more came.
@@ -123,9 +124,11 @@ class CallRecord {
     duration = _clock.elapsed;
   }
 
-  CapturedCall snapshot(Redactor redactor) {
+  CapturedCall snapshot(Redactor redactor, {List<QaResponseRule> rules = const []}) {
     final masked = MaskCounter();
     final shownUri = redactor.redactUri(uri, masked);
+    final received = _text(responseBody, responseContentType);
+    final shownBody = redactor.redactBody(received, masked);
     return CapturedCall(
       id: id,
       method: method,
@@ -137,7 +140,8 @@ class CallRecord {
       requestBody: redactor.redactBody(_text(requestBody, requestContentType), masked),
       requestBodyTruncated: requestBody.truncated,
       responseHeaders: redactor.redactHeaders(responseHeaders, masked),
-      responseBody: redactor.redactBody(_text(responseBody, responseContentType), masked),
+      responseBody: shownBody,
+      verdict: judgeResponse(rules, body: received, shown: shownBody),
       responseBodyTruncated: responseBody.truncated,
       error: _maskError(redactor, shownUri),
       masked: masked.count,

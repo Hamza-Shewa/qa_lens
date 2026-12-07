@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tidy_log/tidy_log.dart';
 
+import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
 import '../report/report_service.dart';
 import 'capture_sheet.dart';
@@ -58,6 +59,7 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
   late final _observer = _PanelObserver(_onPanelDepth);
   int _depth = 0;
   bool _busy = false;
+  bool _editing = false;
   _ToastMessage? _toast;
   Timer? _toastTimer;
 
@@ -180,6 +182,47 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     }
   }
 
+  /// Opens the capture sheet on a saved capture.
+  Future<void> _edit(Capture capture) async {
+    // A second tap while the screenshot is being read must not stack sheets.
+    if (_editing) return;
+    _editing = true;
+    try {
+      Uint8List? png;
+      try {
+        if (capture.hasScreenshot) png = await widget.controller.screenshotOf(capture.id);
+      } on Object catch (error, stack) {
+        // The note and blocker flag can still be edited.
+        TidyLog.w('Could not read the screenshot', tag: 'qa_lens', error: error, stackTrace: stack);
+      }
+      final draft = CaptureDraft.of(capture, screenshotPng: png);
+      final saved = CaptureReview(note: capture.note, blocker: capture.blocker);
+      CaptureReview? review;
+      while (true) {
+        final context = _panel.currentContext;
+        if (!mounted || context == null || !context.mounted) return;
+        review = await _push(captureSheetRoute(context, draft, saved: saved, initial: review));
+        if (review == null) return;
+        try {
+          await widget.controller.update(
+            capture,
+            note: review.note,
+            blocker: review.blocker,
+            screenshotPng: review.markup?.png,
+          );
+          if (mounted) _showToast((s) => s.changesSaved);
+          return;
+        } on Object catch (error, stack) {
+          TidyLog.e('Could not save the changes', tag: 'qa_lens', error: error, stackTrace: stack);
+          if (!mounted) return;
+          _showToast((s) => s.saveFailed, error: true);
+        }
+      }
+    } finally {
+      _editing = false;
+    }
+  }
+
   @override
   Future<void> openCaptures() async {
     if (_observer.isOpen(CapturesPage.routeName)) return;
@@ -195,6 +238,7 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
         builder: (_) => CapturesPage(
           controller: widget.controller,
           reportButton: ReportButton(service: ReportService(controller: widget.controller)),
+          onEdit: _edit,
         ),
       ),
     );

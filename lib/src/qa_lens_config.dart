@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'domain/response_rule.dart';
+
 /// A report file qa_lens can build from the saved captures.
 enum ReportFormat {
   /// A summary that is easy to share: failed-call bodies are shortened.
@@ -21,6 +23,7 @@ class QaLensConfig {
     this.maxBodyBytes = 64 * 1024,
     this.captureImageRequests = false,
     this.projectPackages,
+    this.responseRules = const [],
   }) : assert(
          pdfReport || htmlReport,
          'qa_lens needs at least one report type: set pdfReport or htmlReport (or both) to true.',
@@ -54,6 +57,10 @@ class QaLensConfig {
   /// builds the app's files are told apart by their path.
   final List<String>? projectPackages;
 
+  /// How to read the result of a call from its response body; the first rule
+  /// with a verdict wins. See [QaResponseRule].
+  final List<QaResponseRule> responseRules;
+
   /// The report types to offer, PDF first. With one type the report is
   /// built straight away; with two the tester picks one.
   ///
@@ -73,7 +80,8 @@ class QaLensConfig {
       other.duplicateWindow == duplicateWindow &&
       other.maxBodyBytes == maxBodyBytes &&
       other.captureImageRequests == captureImageRequests &&
-      listEquals(other.projectPackages, projectPackages);
+      listEquals(other.projectPackages, projectPackages) &&
+      listEquals(other.responseRules, responseRules);
 
   @override
   int get hashCode => Object.hash(
@@ -84,5 +92,6 @@ class QaLensConfig {
     maxBodyBytes,
     captureImageRequests,
     projectPackages == null ? null : Object.hashAll(projectPackages!),
+    Object.hashAll(responseRules),
   );
 }

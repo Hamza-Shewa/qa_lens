@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:tidy_log/tidy_log.dart';
 
 import 'domain/capture_repository.dart';
+import 'domain/response_rule.dart';
 import 'network/call_record.dart';
 import 'platform/platform.dart';
 import 'qa_lens_config.dart';
@@ -47,6 +48,7 @@ class QaLens extends StatefulWidget {
     int maxBodyBytes = CallLog.defaultBodyLimit,
     bool captureImageRequests = false,
     List<String>? projectPackages,
+    List<QaResponseRule> responseRules = const [],
     this.showButton = true,
     this.locale,
     @visibleForTesting this.repository,
@@ -58,6 +60,7 @@ class QaLens extends StatefulWidget {
          maxBodyBytes: maxBodyBytes,
          captureImageRequests: captureImageRequests,
          projectPackages: projectPackages,
+         responseRules: responseRules,
        );
 
   final Widget child;

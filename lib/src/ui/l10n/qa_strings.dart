@@ -88,6 +88,13 @@ abstract class QaStrings {
   String get discardMarkupOnlyBody;
   String get discardNoteAndMarkupBody;
 
+  // Editing a saved capture: the sheet's title and the detail page's button.
+  String get editCapture;
+  String get saveChanges;
+  String get changesSaved;
+  String get discardChangesTitle;
+  String get discardChangesBody;
+
   // Mark-up editor
   /// The button under the thumbnail.
   String get markUp;
@@ -142,6 +149,9 @@ abstract class QaStrings {
   String get errors;
   String get showFullRequest;
   String get hideRequest;
+
+  /// What a response rule read in the body.
+  String get responseRule;
   String get url;
   String get status;
   String get started;
@@ -351,6 +361,17 @@ class QaStringsEn extends QaStrings {
   String get discardNoteAndMarkupBody => 'Your note and your mark-up on the screenshot will be lost.';
 
   @override
+  String get editCapture => 'Edit capture';
+  @override
+  String get saveChanges => 'Save changes';
+  @override
+  String get changesSaved => 'Changes saved';
+  @override
+  String get discardChangesTitle => 'Discard changes?';
+  @override
+  String get discardChangesBody => 'Your changes to this capture will be lost.';
+
+  @override
   String get markUp => 'Mark up';
   @override
   String get markUpScreenshot => 'Mark up screenshot';
@@ -440,6 +461,8 @@ class QaStringsEn extends QaStrings {
   String get showFullRequest => 'Show full request';
   @override
   String get hideRequest => 'Hide request';
+  @override
+  String get responseRule => 'Response says';
   @override
   String get url => 'URL';
   @override
@@ -693,6 +716,10 @@ class QaStringsEn extends QaStrings {
 class QaStringsAr extends QaStrings {
   const QaStringsAr();
 
+  /// Isolated left to right, or right-to-left text shows `ms 312`.
+  @override
+  String durationText(Duration d) => '\u2066${super.durationText(d)}\u2069';
+
   @override
   List<String> get months => const [
     'يناير',
@@ -776,6 +803,17 @@ class QaStringsAr extends QaStrings {
   String get discardMarkupOnlyBody => 'ستُفقد تعديلاتك على لقطة الشاشة.';
   @override
   String get discardNoteAndMarkupBody => 'ستُفقد ملاحظتك وتعديلاتك على لقطة الشاشة.';
+
+  @override
+  String get editCapture => 'تعديل اللقطة';
+  @override
+  String get saveChanges => 'حفظ التغييرات';
+  @override
+  String get changesSaved => 'حُفظت التغييرات';
+  @override
+  String get discardChangesTitle => 'تجاهل التغييرات؟';
+  @override
+  String get discardChangesBody => 'ستُفقد تغييراتك على هذه اللقطة.';
 
   @override
   String get markUp => 'تحرير';
@@ -867,6 +905,8 @@ class QaStringsAr extends QaStrings {
   String get showFullRequest => 'عرض الطلب كاملًا';
   @override
   String get hideRequest => 'إخفاء الطلب';
+  @override
+  String get responseRule => 'رد الخادم';
   @override
   String get url => 'الرابط';
   @override

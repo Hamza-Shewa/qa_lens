@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 /// Where the app was when something happened.
 @immutable
@@ -33,6 +34,28 @@ class RouteInfo {
   String toString() => display;
 }
 
+/// What a `QaResponseRule` read in a response body.
+@immutable
+class CallVerdict {
+  const CallVerdict({required this.outcome, required this.reason, this.message});
+
+  final HttpOutcome outcome;
+
+  /// The field that decided and its value: `type = 2`.
+  final String reason;
+
+  /// The backend's own text about it, when the rule names one.
+  final String? message;
+
+  Map<String, Object?> toJson() => {'outcome': outcome.name, 'reason': reason, 'message': message};
+
+  factory CallVerdict.fromJson(Map<String, Object?> json) => CallVerdict(
+    outcome: HttpOutcome.values.asNameMap()[json['outcome']] ?? HttpOutcome.info,
+    reason: json['reason'] as String? ?? '',
+    message: json['message'] as String?,
+  );
+}
+
 /// One HTTP call made while a screen was showing.
 @immutable
 class CapturedCall {
@@ -54,6 +77,7 @@ class CapturedCall {
     this.duplicateRun = 1,
     this.masked = 0,
     this.requestFingerprint,
+    this.verdict,
   });
 
   final int id;
@@ -93,6 +117,9 @@ class CapturedCall {
   /// Kept in memory only: not in [toJson], so null for saved captures.
   final String? requestFingerprint;
 
+  /// What the response body says about the call; null without a rule for it.
+  final CallVerdict? verdict;
+
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
 
@@ -114,13 +141,35 @@ class CapturedCall {
     duplicateRun: run,
     masked: masked,
     requestFingerprint: requestFingerprint,
+    verdict: verdict,
   );
 
   /// True when the call had not finished when the screen was captured.
   bool get pending => duration == null && error == null;
 
-  /// A network error or a 4xx/5xx response.
-  bool get failed => error != null || (statusCode != null && statusCode! >= 400);
+  /// A network error, a 4xx/5xx response, or a response whose body says it
+  /// failed.
+  bool get failed =>
+      error != null || (statusCode != null && statusCode! >= 400) || verdict?.outcome == HttpOutcome.error;
+
+  /// The status whose colour the call takes: a [verdict] can make a 200
+  /// look like an error or a warning.
+  int? get toneStatus {
+    final code = statusCode;
+    if (failed) return code != null && code >= 400 ? code : 599;
+    return switch (verdict?.outcome) {
+      HttpOutcome.warning => 400,
+      HttpOutcome.info => 300,
+      _ => code,
+    };
+  }
+
+  /// The [verdict] says something the HTTP status does not, so "OK" next to
+  /// the status code would mislead.
+  bool get overruled {
+    final code = statusCode;
+    return code != null && code < 400 && verdict != null && verdict!.outcome != HttpOutcome.success;
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -139,6 +188,7 @@ class CapturedCall {
     'duplicateOf': duplicateOf,
     'duplicateRun': duplicateRun,
     'masked': masked,
+    'verdict': verdict?.toJson(),
   };
 
   factory CapturedCall.fromJson(Map<String, Object?> json) {
@@ -160,6 +210,7 @@ class CapturedCall {
       duplicateOf: json['duplicateOf'] as int?,
       duplicateRun: json['duplicateRun'] as int? ?? 1,
       masked: json['masked'] as int? ?? 0,
+      verdict: json['verdict'] is Map ? CallVerdict.fromJson(_map(json['verdict'])) : null,
     );
   }
 }
@@ -370,6 +421,25 @@ class Capture {
   /// Calls flagged as possible duplicates (repeats only, not the first call
   /// of each run).
   int get possibleDuplicates => calls.where((c) => c.possibleDuplicate).length;
+
+  /// This capture with what the tester entered about it. Unlike [copyWith],
+  /// a null or blank [note] removes the note.
+  Capture reviewed({required String? note, required bool blocker, bool? hasScreenshot}) {
+    final trimmed = note?.trim();
+    return Capture(
+      id: id,
+      createdAt: createdAt,
+      route: route,
+      environment: environment,
+      note: trimmed == null || trimmed.isEmpty ? null : trimmed,
+      blocker: blocker,
+      calls: calls,
+      hiddenImageCalls: hiddenImageCalls,
+      layoutIssues: layoutIssues,
+      errors: errors,
+      hasScreenshot: hasScreenshot ?? this.hasScreenshot,
+    );
+  }
 
   Capture copyWith({String? note, bool? blocker, bool? hasScreenshot}) => Capture(
     id: id,

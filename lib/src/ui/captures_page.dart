@@ -7,12 +7,13 @@ import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
 import 'capture_detail_page.dart';
 import 'l10n/qa_strings.dart';
+import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
 
 /// The saved captures, newest first (design MASTER §5.3).
 class CapturesPage extends StatefulWidget {
-  const CapturesPage({super.key, required this.controller, this.reportButton});
+  const CapturesPage({super.key, required this.controller, this.reportButton, this.onEdit});
 
   static const routeName = 'qa_lens/captures';
 
@@ -21,17 +22,22 @@ class CapturesPage extends StatefulWidget {
   /// The "Generate report" bar; hidden while there are no captures.
   final Widget? reportButton;
 
+  /// Edits a saved capture; the detail page offers it when set.
+  final Future<void> Function(Capture capture)? onEdit;
+
   @override
   State<CapturesPage> createState() => _CapturesPageState();
 }
 
 class _CapturesPageState extends State<CapturesPage> {
-  final _thumbnails = <String, Future<Uint8List?>>{};
+  /// Keyed by the capture itself, not its id: an edit makes a new [Capture],
+  /// so a replaced screenshot is read again.
+  final _thumbnails = <Capture, Future<Uint8List?>>{};
 
   QaLensController get _controller => widget.controller;
 
   Future<Uint8List?> _thumbnail(Capture capture) =>
-      _thumbnails[capture.id] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
+      _thumbnails[capture] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
 
   Future<void> _delete(Capture capture) async {
     final strings = QaStrings.of(context);
@@ -75,16 +81,27 @@ class _CapturesPageState extends State<CapturesPage> {
   }
 
   Future<void> _open(Capture capture) async {
+    // The capture as the detail page last showed it, which an edit changes.
+    var shown = capture;
+    final onEdit = widget.onEdit;
     final delete = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CaptureDetailPage(
-          capture: capture,
-          screenshot: _thumbnail(capture),
-          redactionDisabled: !_controller.config.redact,
+        builder: (_) => ListenableBuilder(
+          listenable: _controller,
+          builder: (_, _) {
+            shown = _controller.captures.firstWhere((c) => c.id == shown.id, orElse: () => shown);
+            final current = shown;
+            return CaptureDetailPage(
+              capture: current,
+              screenshot: _thumbnail(current),
+              redactionDisabled: !_controller.config.redact,
+              onEdit: onEdit == null ? null : () => onEdit(current),
+            );
+          },
         ),
       ),
     );
-    if (delete == true && mounted) await _delete(capture);
+    if (delete == true && mounted) await _delete(shown);
   }
 
   @override
@@ -287,7 +304,13 @@ class _CaptureCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           if (note != null)
-                            Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: text.bodyMedium)
+                            Text(
+                              note,
+                              textDirection: textDirectionOf(note),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodyMedium,
+                            )
                           else
                             Text(
                               strings.noNote,

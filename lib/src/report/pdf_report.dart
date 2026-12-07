@@ -402,12 +402,14 @@ class PdfReport {
         ? strings.networkError
         : code == null
         ? strings.pending
+        : call.overruled
+        ? '$code'
         : '$code ${strings.statusWord(code)}';
     final color = call.error != null
         ? _colors.status5xx
         : code == null
         ? _colors.muted
-        : _colors.status(code).text;
+        : _colors.status(call.toneStatus).text;
     return _tableRow(compact: true, [
       pw.SizedBox(width: 46, child: _mono(call.method, 8.5, medium: true)),
       pw.SizedBox(
@@ -424,6 +426,7 @@ class PdfReport {
           crossAxisAlignment: pw.WrapCrossAlignment.center,
           children: [
             _mono(_cut(_pathOf(call.uri), 64), 8.5),
+            if (call.verdict case final verdict? when call.overruled) _mono(_cut(verdict.reason, 40), 8, color: color),
             if (call.possibleDuplicate) _tag(strings.possibleDuplicateRun(call.duplicateRun)),
           ],
         ),
@@ -459,6 +462,11 @@ class PdfReport {
                 ),
                 style: _style(11.5, bold: true, color: _colors.status5xx),
               ),
+              if (call.verdict case final verdict?) ...[
+                pw.SizedBox(height: 4),
+                _mono(_cut(verdict.reason, 64), 8.5, color: _colors.status5xx),
+                if (verdict.message case final message?) _text(_cut(message, 120), 9.5),
+              ],
               pw.SizedBox(height: 6),
               pw.Container(
                 padding: const pw.EdgeInsets.all(10),

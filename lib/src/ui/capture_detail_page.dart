@@ -2,21 +2,32 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 import '../domain/capture.dart';
 import '../network/redactor.dart';
 import '../network/safe_query.dart';
 import 'l10n/qa_strings.dart';
+import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
 
 /// One capture in full (design MASTER §5.4). Pops with `true` when the
 /// tester asks to delete it, so the list can offer Undo.
 class CaptureDetailPage extends StatelessWidget {
-  const CaptureDetailPage({super.key, required this.capture, required this.screenshot, this.redactionDisabled = false});
+  const CaptureDetailPage({
+    super.key,
+    required this.capture,
+    required this.screenshot,
+    this.redactionDisabled = false,
+    this.onEdit,
+  });
 
   final Capture capture;
   final Future<Uint8List?> screenshot;
+
+  /// Opens the editor for this capture; null hides the button.
+  final VoidCallback? onEdit;
 
   /// QaLens(redact: false) is set now; the chip is shown for that, and for a
   /// capture that was saved unmasked.
@@ -35,6 +46,8 @@ class CaptureDetailPage extends StatelessWidget {
       appBar: AppBar(
         title: Text(strings.capture),
         actions: [
+          if (onEdit != null)
+            IconButton(tooltip: strings.editCapture, onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
           IconButton(
             tooltip: strings.deleteCapture,
             onPressed: () => Navigator.pop(context, true),
@@ -80,7 +93,7 @@ class CaptureDetailPage extends StatelessWidget {
                       Text(strings.dateTime(capture.createdAt), style: text.bodySmall),
                       const SizedBox(height: 8),
                       if (note != null)
-                        SelectableText(note, style: text.bodyLarge)
+                        SelectableText(note, textDirection: textDirectionOf(note), style: text.bodyLarge)
                       else
                         Text(
                           strings.noNote,
@@ -316,7 +329,10 @@ class _CallTileState extends State<CallTile> {
     final text = Theme.of(context).textTheme;
     final call = widget.call;
     final status = _statusLabel(strings, call);
-    final tint = colors.status(call.failed ? (call.statusCode ?? 599) : call.statusCode).tint;
+    // Text with a direction of its own still starts on the screen's side.
+    final screenStart = Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+    final tone = colors.status(call.toneStatus);
+    final tint = tone.tint;
     final mono = TextStyle(fontFamily: 'JetBrainsMono', package: 'qa_lens', color: colors.text);
     final path = call.uri.hasQuery ? '${call.uri.path}?${call.uri.query}' : call.uri.path;
 
@@ -354,12 +370,36 @@ class _CallTileState extends State<CallTile> {
                               path.isEmpty ? '/' : path,
                               maxLines: _open ? null : 1,
                               overflow: _open ? null : TextOverflow.ellipsis,
-                              textAlign: Directionality.of(context) == TextDirection.rtl
-                                  ? TextAlign.right
-                                  : TextAlign.left,
+                              textAlign: screenStart,
                               style: mono.copyWith(fontSize: 13, height: 20 / 13),
                             ),
                           ),
+                          if (call.verdict case final verdict? when verdict.outcome != HttpOutcome.success) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    verdict.outcome == HttpOutcome.error ? Icons.error_outline : Icons.info_outline,
+                                    size: 16,
+                                    color: tone.text,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    verdict.message ?? verdict.reason,
+                                    textDirection: textDirectionOf(verdict.message ?? verdict.reason),
+                                    textAlign: screenStart,
+                                    maxLines: _open ? null : 2,
+                                    overflow: _open ? null : TextOverflow.ellipsis,
+                                    style: text.bodySmall!.copyWith(color: tone.text),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                           if (call.possibleDuplicate) ...[
                             const SizedBox(height: 6),
                             QaChip.duplicate(context, strings.possibleDuplicateRun(call.duplicateRun)),
@@ -391,7 +431,7 @@ String _statusLabel(QaStrings strings, CapturedCall call) {
   if (call.error != null && call.statusCode == null) return strings.networkError;
   final code = call.statusCode;
   if (code == null) return strings.pending;
-  return '$code ${strings.statusWord(code)}';
+  return call.overruled ? '$code' : '$code ${strings.statusWord(code)}';
 }
 
 class _StatusChip extends StatelessWidget {
@@ -404,7 +444,7 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = QaColors.of(context);
     if (call.pending) return QaChip(label: label, color: colors.muted, tint: colors.sunken);
-    return QaChip.status(context, call.statusCode, label);
+    return QaChip.status(context, call.toneStatus, label);
   }
 }
 
@@ -424,7 +464,7 @@ class _RequestPanel extends StatelessWidget {
     final colors = QaColors.of(context);
     final text = Theme.of(context).textTheme;
     final query = queryParametersAllSafely(call.uri);
-    final statusColor = colors.status(call.failed ? (call.statusCode ?? 599) : call.statusCode).text;
+    final statusColor = colors.status(call.toneStatus).text;
 
     List<_Line> headerLines(Map<String, String> headers) => [
       for (final e in headers.entries)
@@ -451,6 +491,8 @@ class _RequestPanel extends StatelessWidget {
           Expanded(
             child: Text(
               value,
+              textDirection: textDirectionOf(value),
+              textAlign: Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
               style: mono
                   ? TextStyle(
                       fontFamily: 'JetBrainsMono',
@@ -480,6 +522,10 @@ class _RequestPanel extends StatelessWidget {
           const SizedBox(height: 8),
           fact(strings.status, _statusLabel(strings, call), color: statusColor),
           if (call.error case final error?) fact(strings.networkError, error, color: colors.status5xx),
+          if (call.verdict case final verdict?) ...[
+            fact(strings.responseRule, verdict.reason, color: statusColor, mono: true),
+            if (verdict.message case final message?) fact('', message),
+          ],
           fact(strings.started, strings.preciseTime(call.startedAt), mono: true),
           if (call.duration case final d?) fact(strings.duration, strings.durationText(d)),
           if (call.requestHeaders.isEmpty)

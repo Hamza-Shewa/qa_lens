@@ -10,6 +10,7 @@ import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/report/report_fonts.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:tidy_log/tidy_log.dart' show HttpOutcome;
 
 import 'pdf_text.dart';
 
@@ -96,7 +97,35 @@ Future<String> textOf(PdfReport report, [List<ReportEntry>? list]) async =>
 PdfReport english() =>
     PdfReport(strings: const QaStringsEn(), fonts: fonts, shrink: (png, _) async => png, compress: false);
 
+final rejected = CapturedCall(
+  id: 20,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: 200,
+  verdict: const CallVerdict(outcome: HttpOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+);
+
+final rejectedEntry = ReportEntry(
+  Capture(
+    id: 'rejected',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: [rejected],
+  ),
+);
+
 void main() {
+  test('a 200 the body calls a failure is listed with the failed calls', () async {
+    final text = await textOf(english(), [rejectedEntry]);
+
+    expect(text, contains('type = 2'));
+    expect(text, contains('Limit <b>reached</b>'));
+    expect(text, isNot(contains('200 OK')));
+  });
+
   test('the cover has the app, the totals and the redaction note', () async {
     final text = await textOf(english());
 

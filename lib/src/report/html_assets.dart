@@ -125,6 +125,7 @@ h4{font-size:16px;margin:28px 0 10px;display:flex;align-items:center;gap:8px}
 .timing dt{color:var(--muted);font-weight:500;display:inline}
 .timing dd{display:inline;margin:0;margin-inline-start:6px;font-weight:600}
 .timing dd.mono{font-weight:500}
+.verdict{margin:10px 0 0;font-size:13.5px;font-weight:600}
 .dup-hint{display:flex;align-items:center;gap:8px;margin:10px 0 0;color:var(--s4);font-size:13.5px;font-weight:600}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:8px}
 .cols h5{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 0}
