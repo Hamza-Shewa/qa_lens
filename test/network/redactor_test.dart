@@ -195,6 +195,31 @@ void main() {
       expect(redactor.redactBody('<req><password>hunt'), '<req><password>***');
     });
 
+    test('an XML secret in CDATA or in nested elements is masked whole', () {
+      expect(
+        redactor.redactBody('<login><user>sam</user><password><![CDATA[hunter2]]></password></login>'),
+        '<login><user>sam</user><password>***</password></login>',
+      );
+      expect(
+        redactor.redactBody(
+          '<request><secret type="otp"><value>9134</value><ttl>60</ttl></secret><user>sam</user></request>',
+        ),
+        '<request><secret type="otp">***</secret><user>sam</user></request>',
+      );
+      // Deep inside elements that are not secret.
+      expect(redactor.redactBody('<a><b><token>\n  <v>abc</v>\n</token></b></a>'), '<a><b><token>***</token></b></a>');
+      final counter = MaskCounter();
+      redactor.redactBody('<r><password><![CDATA[x]]></password><pin>1234</pin></r>', counter);
+      expect(counter.count, 2);
+    });
+
+    test('key=value secrets are masked anywhere in a text, not only at its start', () {
+      expect(redactor.redactMessage('Login failed: password=hunter2 for sam'), 'Login failed: password=*** for sam');
+      expect(redactor.redactBody('user=sam\npassword=hunter2\npin=1234'), 'user=sam\npassword=***\npin=***');
+      // Not a secret, and not a pair: kept.
+      expect(redactor.redactMessage('count=3, a = b'), 'count=3, a = b');
+    });
+
     test('in cut-off JSON an array or object under a secret key is masked whole', () {
       final array = redactor.redactBody('{"phone":["A","B"],"name":"sam","bio":"lo');
       expect(array, '{"phone":"***","name":"sam","bio":"lo');
