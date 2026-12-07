@@ -222,6 +222,14 @@ void main() {
     expect(text, contains('Contents — blockers first'));
   });
 
+  test('every total on the cover has its label, the longest included', () async {
+    final text = await textOf(english());
+
+    for (final label in ['Captures', 'Blockers', 'Failed calls', 'Layout issues', 'Errors', 'Possible duplicates']) {
+      expect(text, contains(label));
+    }
+  });
+
   test('blockers come first, and the contents give the page each capture starts on', () async {
     final report = english();
     final doc = await report.document(info, entries());

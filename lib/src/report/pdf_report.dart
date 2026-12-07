@@ -173,9 +173,11 @@ class PdfReport {
   );
 
   pw.Widget _statTiles(ReportStats s) {
+    // Tall enough for a label on two lines ("Possible duplicates" in six
+    // tiles): a label that does not fit is dropped, not cut.
     pw.Widget tile(int value, String label, ui.Color color, {bool highlight = false}) => pw.Expanded(
       child: pw.Container(
-        height: 68,
+        height: 78,
         padding: const pw.EdgeInsets.all(8),
         decoration: pw.BoxDecoration(
           color: _pdf(highlight && value > 0 ? _colors.blockerTint : _colors.surface),
