@@ -7,12 +7,13 @@ import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
 import 'capture_detail_page.dart';
 import 'l10n/qa_strings.dart';
+import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
 import 'widgets/qa_chip.dart';
 
 /// The saved captures, newest first (design MASTER §5.3).
 class CapturesPage extends StatefulWidget {
-  const CapturesPage({super.key, required this.controller, this.reportButton});
+  const CapturesPage({super.key, required this.controller, this.reportButton, this.onEdit});
 
   static const routeName = 'qa_lens/captures';
 
@@ -21,17 +22,26 @@ class CapturesPage extends StatefulWidget {
   /// The "Generate report" bar; hidden while there are no captures.
   final Widget? reportButton;
 
+  /// Edits a saved capture; the detail page offers it when set.
+  final Future<void> Function(Capture capture)? onEdit;
+
   @override
   State<CapturesPage> createState() => _CapturesPageState();
 }
 
 class _CapturesPageState extends State<CapturesPage> {
-  final _thumbnails = <String, Future<Uint8List?>>{};
+  /// Keyed by the capture itself, not its id: an edit makes a new [Capture],
+  /// so a replaced screenshot is read again.
+  final _thumbnails = <Capture, Future<Uint8List?>>{};
+
+  /// How many screenshots are kept, for tests.
+  @visibleForTesting
+  int get debugThumbnailCount => _thumbnails.length;
 
   QaLensController get _controller => widget.controller;
 
   Future<Uint8List?> _thumbnail(Capture capture) =>
-      _thumbnails[capture.id] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
+      _thumbnails[capture] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
 
   Future<void> _delete(Capture capture) async {
     final strings = QaStrings.of(context);
@@ -75,16 +85,27 @@ class _CapturesPageState extends State<CapturesPage> {
   }
 
   Future<void> _open(Capture capture) async {
+    // The capture as the detail page last showed it, which an edit changes.
+    var shown = capture;
+    final onEdit = widget.onEdit;
     final delete = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CaptureDetailPage(
-          capture: capture,
-          screenshot: _thumbnail(capture),
-          redactionDisabled: !_controller.config.redact,
+        builder: (_) => ListenableBuilder(
+          listenable: _controller,
+          builder: (_, _) {
+            shown = _controller.captures.firstWhere((c) => c.id == shown.id, orElse: () => shown);
+            final current = shown;
+            return CaptureDetailPage(
+              capture: current,
+              screenshot: _thumbnail(current),
+              redactionDisabled: !_controller.config.redact,
+              onEdit: onEdit == null ? null : () => onEdit(current),
+            );
+          },
         ),
       ),
     );
-    if (delete == true && mounted) await _delete(capture);
+    if (delete == true && mounted) await _delete(shown);
   }
 
   @override
@@ -95,6 +116,9 @@ class _CapturesPageState extends State<CapturesPage> {
       listenable: _controller,
       builder: (context, _) {
         final captures = _controller.captures;
+        // Edited and deleted versions are not shown again: let them go.
+        final live = Set<Capture>.identity()..addAll(captures);
+        _thumbnails.removeWhere((capture, _) => !live.contains(capture));
         return Scaffold(
           appBar: AppBar(
             title: Text(strings.captures),
@@ -131,6 +155,11 @@ class _CapturesPageState extends State<CapturesPage> {
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         children: [
                           _SummaryChips(captures: captures),
+                          const SizedBox(height: 8),
+                          Text(
+                            strings.deleteHint,
+                            style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colors.muted),
+                          ),
                           const SizedBox(height: 12),
                           for (final capture in captures) ...[
                             _CaptureCard(
@@ -246,85 +275,113 @@ class _CaptureCard extends StatelessWidget {
           ],
         ),
       ),
-      child: Semantics(
-        button: true,
-        label: _semantics(strings),
-        customSemanticsActions: {CustomSemanticsAction(label: strings.delete): onDelete},
-        child: ExcludeSemantics(
-          child: Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+      // The card's tap target and the bin button are siblings in a Stack: the
+      // bin sits above the InkWell at the end side, so tapping it never opens
+      // the capture, and it stays its own button for screen readers next to
+      // the card's single labelled node.
+      child: Card(
+        child: Stack(
+          children: [
+            Semantics(
+              container: true,
+              button: true,
+              label: _semantics(strings),
+              // ExcludeSemantics hides the InkWell's own tap, so give it here.
               onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Thumbnail(future: thumbnail, width: 52, height: 96),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              capture.route.display,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: Directionality.of(context) == TextDirection.rtl
-                                  ? TextAlign.right
-                                  : TextAlign.left,
-                              style: TextStyle(
-                                fontFamily: 'JetBrainsMono',
-                                package: 'qa_lens',
-                                fontSize: 12,
-                                height: 20 / 12,
-                                fontWeight: FontWeight.w500,
-                                color: colors.text,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          if (note != null)
-                            Text(note, maxLines: 2, overflow: TextOverflow.ellipsis, style: text.bodyMedium)
-                          else
-                            Text(
-                              strings.noNote,
-                              style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
-                            ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+              customSemanticsActions: {CustomSemanticsAction(label: strings.delete): onDelete},
+              child: ExcludeSemantics(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onTap,
+                  child: Padding(
+                    // The end side leaves room for the 48dp bin button.
+                    padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 48, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Thumbnail(future: thumbnail, width: 52, height: 96),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                strings.callsMeta(strings.time(capture.createdAt), capture.calls.length),
-                                style: text.labelSmall,
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  capture.route.display,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: Directionality.of(context) == TextDirection.rtl
+                                      ? TextAlign.right
+                                      : TextAlign.left,
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrainsMono',
+                                    package: 'qa_lens',
+                                    fontSize: 12,
+                                    height: 20 / 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: colors.text,
+                                  ),
+                                ),
                               ),
-                              if (failed > 0)
-                                QaChip.failed(context, strings.failed(failed))
-                              else if (overflows > 0)
-                                QaChip.warning(context, strings.overflows(overflows)),
-                              if (capture.blocker) QaChip.blocker(context, strings.blocker),
+                              const SizedBox(height: 4),
+                              if (note != null)
+                                Text(
+                                  note,
+                                  textDirection: textDirectionOf(note),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodyMedium,
+                                )
+                              else
+                                Text(
+                                  strings.noNote,
+                                  style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
+                                ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    strings.callsMeta(strings.time(capture.createdAt), capture.calls.length),
+                                    style: text.labelSmall,
+                                  ),
+                                  if (failed > 0)
+                                    QaChip.failed(context, strings.failed(failed))
+                                  else if (overflows > 0)
+                                    QaChip.warning(context, strings.overflows(overflows)),
+                                  if (capture.blocker) QaChip.blocker(context, strings.blocker),
+                                ],
+                              ),
+                              if (dups > 0) ...[
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: QaChip.duplicate(context, strings.possibleDuplicates(dups)),
+                                ),
+                              ],
                             ],
                           ),
-                          if (dups > 0) ...[
-                            const SizedBox(height: 6),
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: QaChip.duplicate(context, strings.possibleDuplicates(dups)),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: IconButton(
+                tooltip: strings.deleteCapture,
+                onPressed: onDelete,
+                style: IconButton.styleFrom(foregroundColor: colors.muted, minimumSize: const Size.square(48)),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
@@ -7,8 +8,10 @@ import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/qa_lens_config.dart';
 import 'package:qa_lens/src/qa_lens_controller.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';
+import 'package:qa_lens/src/ui/capture_detail_page.dart';
 import 'package:qa_lens/src/ui/captures_page.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:qa_lens/src/ui/theme/qa_colors.dart';
 import 'package:qa_lens/src/ui/theme/qa_lens_theme.dart';
 
 final t0 = DateTime(2026, 12, 4, 14, 38, 12);
@@ -181,6 +184,129 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('/login'), findsOneWidget);
     expect(controller.captures, hasLength(2));
+  });
+
+  group('the bin button on each card', () {
+    const hint = 'Swipe a capture or tap the bin to delete it. You can undo.';
+    const arabicHint = 'اسحب اللقطة أو اضغط سلة المهملات لحذفها. يمكنك التراجع.';
+
+    Finder cardOf(String route) => find.ancestor(of: find.text(route), matching: find.byType(Card));
+    Finder binOf(String route) => find.descendant(of: cardOf(route), matching: find.byType(IconButton));
+
+    Future<void> settleStorage(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('tapping it deletes that capture without opening it, and Undo brings it back', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+
+      await tester.tap(binOf('/login'));
+      await settleStorage(tester);
+
+      expect(find.byType(CaptureDetailPage), findsNothing, reason: 'the bin must not open the capture');
+      expect(find.text('/login'), findsNothing);
+      expect(controller.captures.single.route.path, '/login/home/ads/ad');
+      expect(find.text('Capture deleted'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await settleStorage(tester);
+      expect(find.text('/login'), findsOneWidget);
+      expect(controller.captures.map((c) => c.route.path), ['/login/home/ads/ad', '/login']);
+    });
+
+    testWidgets('tapping the rest of the card still opens it', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+
+      await tester.tap(find.text('/login'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CaptureDetailPage), findsOneWidget);
+      expect(controller.captures, hasLength(2));
+    });
+
+    testWidgets('the hint shows above the cards in a muted style, and not on the empty list', (tester) async {
+      await pumpPage(tester);
+      expect(find.text('No captures yet'), findsOneWidget);
+      expect(find.text(hint), findsNothing);
+
+      await seed(tester);
+      expect(find.text(hint), findsOneWidget);
+      expect(tester.getBottomLeft(find.text(hint)).dy, lessThan(tester.getTopLeft(cardOf('/login/home/ads/ad')).dy));
+      final style = tester.widget<Text>(find.text(hint)).style!;
+      expect(style.color, QaColors.of(tester.element(find.text(hint))).muted);
+    });
+
+    testWidgets('it sits at the end side: right in English', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+
+      final card = tester.getRect(cardOf('/login'));
+      final bin = tester.getRect(binOf('/login'));
+      expect(bin.center.dx, greaterThan(card.center.dx));
+      expect(card.right - bin.right, lessThan(12));
+    });
+
+    testWidgets('in Arabic the hint is Arabic and the bin sits on the left, the end side', (tester) async {
+      await pumpPage(tester, locale: const Locale('ar'));
+      await seed(tester);
+
+      expect(find.text(arabicHint), findsOneWidget);
+      expect(find.text(hint), findsNothing);
+      final card = tester.getRect(cardOf('/login'));
+      final bin = tester.getRect(binOf('/login'));
+      expect(bin.center.dx, lessThan(card.center.dx));
+      expect(bin.left - card.left, lessThan(12));
+      expect(tester.widget<IconButton>(binOf('/login')).tooltip, 'حذف اللقطة');
+    });
+
+    testWidgets('its touch target is at least 48x48', (tester) async {
+      await pumpPage(tester);
+      await seed(tester);
+
+      final size = tester.getSize(binOf('/login'));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    });
+
+    testWidgets('screen readers get the bin as its own button, and the card keeps its label and tap', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpPage(tester);
+      await seed(tester);
+
+      final bin = tester.getSemantics(
+        find.descendant(of: cardOf('/login'), matching: find.byTooltip('Delete capture')),
+      );
+      expect(bin, isSemantics(tooltip: 'Delete capture', isButton: true, hasTapAction: true));
+
+      final card = tester.getSemantics(find.text('/login'));
+      expect(card.id, isNot(bin.id));
+      expect(card, isSemantics(isButton: true, hasTapAction: true));
+      expect(card.label, startsWith('/login. '));
+      expect(card.label, endsWith('No note'));
+      expect(card.label, isNot(contains('Delete capture')));
+      expect(card.getSemanticsData().customSemanticsActionIds, hasLength(1));
+
+      // The card's tap opens the capture.
+      card.owner!.performAction(card.id, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.byType(CaptureDetailPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // The bin's tap deletes it.
+      final binAgain = tester.getSemantics(
+        find.descendant(of: cardOf('/login'), matching: find.byTooltip('Delete capture')),
+      );
+      binAgain.owner!.performAction(binAgain.id, SemanticsAction.tap);
+      await settleStorage(tester);
+      expect(controller.captures.single.route.path, '/login/home/ads/ad');
+      handle.dispose();
+    });
   });
 
   testWidgets('Clear all asks first; Cancel keeps everything', (tester) async {

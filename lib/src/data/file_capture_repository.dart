@@ -59,12 +59,25 @@ class FileCaptureRepository implements CaptureRepository {
   @override
   Future<void> save(Capture capture, {Uint8List? screenshotPng}) async {
     final dir = await _dir;
-    if (screenshotPng != null) {
-      await _writeAtomically(_png(dir, capture.id), screenshotPng);
+    final png = _png(dir, capture.id);
+    final json = _json(dir, capture.id);
+    final pngTemp = screenshotPng == null ? null : _temp(png);
+    final jsonTemp = _temp(json);
+    // Both are written in full before either replaces what was saved, so a
+    // save that fails (disk full) changes nothing.
+    try {
+      if (screenshotPng != null) await pngTemp!.writeAsBytes(screenshotPng, flush: true);
+      await jsonTemp.writeAsBytes(utf8.encode(jsonEncode(capture.toJson())), flush: true);
+    } on Object {
+      for (final temp in [?pngTemp, jsonTemp]) {
+        await _discard(temp);
+      }
+      rethrow;
     }
     // The JSON goes last: a capture is only listed once its screenshot is in
     // place.
-    await _writeAtomically(_json(dir, capture.id), utf8.encode(jsonEncode(capture.toJson())));
+    await pngTemp?.rename(png.path);
+    await jsonTemp.rename(json.path);
   }
 
   @override
@@ -91,9 +104,14 @@ class FileCaptureRepository implements CaptureRepository {
     }
   }
 
-  static Future<void> _writeAtomically(File target, List<int> bytes) async {
-    final temp = File('${target.path}.tmp');
-    await temp.writeAsBytes(bytes, flush: true);
-    await temp.rename(target.path);
+  static File _temp(File target) => File('${target.path}.tmp');
+
+  static Future<void> _discard(File temp) async {
+    try {
+      if (await temp.exists()) await temp.delete();
+    } on FileSystemException catch (error) {
+      // The save has already failed; that is the error worth reporting.
+      TidyLog.w('Could not remove ${temp.uri.pathSegments.last}', tag: 'qa_lens', error: error);
+    }
   }
 }

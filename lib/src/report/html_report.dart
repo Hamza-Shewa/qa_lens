@@ -269,20 +269,32 @@ class HtmlReport {
   void _call(StringBuffer out, CapturedCall call, CapturedCall? previous, String id) {
     final s = strings;
     final code = call.statusCode;
+    final toneCode = call.toneStatus ?? 200;
     final (status, tone) = call.error != null
         ? (s.networkError, '5')
         : code == null
         ? (s.pending, '')
         : (
-            '$code ${s.statusWord(code)}',
-            code >= 500
+            call.overruled ? '$code' : '$code ${s.statusWord(code)}',
+            toneCode >= 500
                 ? '5'
-                : code >= 400
+                : toneCode >= 400
                 ? '4'
-                : code >= 300
+                : toneCode >= 300
                 ? '3'
                 : '2',
           );
+    final verdict = call.verdict;
+    final ruleTone = switch (verdict?.outcome) {
+      QaOutcome.success => '2',
+      QaOutcome.info => '3',
+      QaOutcome.warning => '4',
+      QaOutcome.error => '5',
+      null => '',
+    };
+    final verdictChip = verdict != null && verdict.outcome != QaOutcome.success
+        ? '<span class="chip c-$ruleTone"><bdi dir="ltr">${_e(verdict.reason)}</bdi></span>'
+        : '';
     final statusChip = '<span class="chip${tone.isEmpty ? '' : ' c-$tone'}">${_e(status)}</span>';
     final duration = call.duration == null ? '—' : s.durationText(call.duration!);
     final url = call.uri.toString();
@@ -295,7 +307,7 @@ class HtmlReport {
       ..write('<button type="button" class="call-row" aria-expanded="false" aria-controls="$id-d">')
       ..write('<span class="st">$statusChip</span><span class="m">${_e(call.method)}</span>')
       ..write('<span class="u" dir="ltr" title="${_e(url)}">${_e(path.isEmpty ? '/' : path)}</span>')
-      ..write('<span class="fl">$dupChip</span><span class="d"><bdi dir="ltr">${_e(duration)}</bdi></span>')
+      ..write('<span class="fl">$verdictChip$dupChip</span><span class="d"><bdi dir="ltr">${_e(duration)}</bdi></span>')
       ..write('<svg class="ic chev" aria-hidden="true" focusable="false"><use href="#i-expand"/></svg>')
       ..write('<span class="sr">${_e(s.showFullRequest)}</span></button>')
       // Detail
@@ -311,6 +323,13 @@ class HtmlReport {
       )
       ..write('<div><dt>${_e(s.duration)}</dt><dd class="mono"><bdi dir="ltr">${_e(duration)}</bdi></dd></div>')
       ..write('</dl>');
+    if (verdict != null) {
+      final message = verdict.message;
+      out.write(
+        '<p class="verdict" style="color:var(--s$ruleTone)">${_e(s.responseRule)}: '
+        '<code dir="ltr">${_e(verdict.reason)}</code>${message == null ? '' : ' · <bdi>${_e(message)}</bdi>'}</p>',
+      );
+    }
     if (call.possibleDuplicate && previous != null) {
       out.write(
         '<p class="dup-hint">${_icon('repeat')}${_e(s.duplicateHint(call.startedAt.difference(previous.startedAt)))}</p>',

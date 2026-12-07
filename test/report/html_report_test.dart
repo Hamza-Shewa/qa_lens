@@ -84,7 +84,71 @@ Future<EncodedImage?> fakeEncode(Uint8List png) async =>
 Future<String> html({QaStrings strings = const QaStringsEn(), bool redacted = true}) =>
     HtmlReport(strings: strings, encode: fakeEncode).html(info(redacted: redacted), entries());
 
+final rejected = CapturedCall(
+  id: 20,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: 200,
+  verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+);
+
+final rejectedEntry = ReportEntry(
+  Capture(
+    id: 'rejected',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: [rejected],
+  ),
+);
+
+/// A call that failed by its status, and what a rule said about it.
+CapturedCall judged(int id, int status, QaOutcome outcome, String reason) => CapturedCall(
+  id: id,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer/$id'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: status,
+  verdict: CallVerdict(outcome: outcome, reason: reason),
+);
+
+ReportEntry entryWith(List<CapturedCall> calls) => ReportEntry(
+  Capture(
+    id: 'judged',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: calls,
+  ),
+);
+
 void main() {
+  test('a 200 the body calls a failure is shown and filtered as failed', () async {
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [rejectedEntry]);
+
+    expect(page, contains('<li class="call failed">'));
+    expect(page, contains('<span class="chip c-5">200</span>'));
+    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi></span>'));
+    expect(page, isNot(contains('200 OK')));
+    expect(
+      page,
+      contains('Response says: <code dir="ltr">type = 2</code> · <bdi>Limit &lt;b&gt;reached&lt;/b&gt;</bdi>'),
+    );
+  });
+
+  test('a rule\'s verdict is coloured by what it says, not by the status code', () async {
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [
+      entryWith([judged(1, 500, QaOutcome.error, 'type = 2'), judged(2, 404, QaOutcome.success, 'type = 1')]),
+    ]);
+
+    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi></span>'));
+    expect(page, isNot(contains('<bdi dir="ltr">type = 1</bdi></span>')), reason: 'no chip for success');
+    expect(page, contains('<p class="verdict" style="color:var(--s2)">Response says: <code dir="ltr">type = 1</code>'));
+  });
+
   test('one offline file: nothing is loaded from the network', () async {
     final page = await html();
 

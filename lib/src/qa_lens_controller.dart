@@ -39,6 +39,20 @@ class CaptureDraft {
   final List<CapturedError> errors;
   final Uint8List? screenshotPng;
 
+  /// A saved capture opened again, to edit what was entered about it.
+  CaptureDraft.of(Capture capture, {Uint8List? screenshotPng})
+    : this(
+        id: capture.id,
+        createdAt: capture.createdAt,
+        route: capture.route,
+        environment: capture.environment,
+        calls: capture.calls,
+        hiddenImageCalls: capture.hiddenImageCalls,
+        layoutIssues: capture.layoutIssues,
+        errors: capture.errors,
+        screenshotPng: screenshotPng,
+      );
+
   /// The same draft with another screenshot, such as the one the tester
   /// marked up.
   CaptureDraft withScreenshot(Uint8List? png) => CaptureDraft(
@@ -53,22 +67,17 @@ class CaptureDraft {
     screenshotPng: png,
   );
 
-  Capture toCapture({String? note, bool blocker = false}) {
-    final trimmed = note?.trim();
-    return Capture(
-      id: id,
-      createdAt: createdAt,
-      route: route,
-      environment: environment,
-      note: trimmed == null || trimmed.isEmpty ? null : trimmed,
-      blocker: blocker,
-      calls: calls,
-      hiddenImageCalls: hiddenImageCalls,
-      layoutIssues: layoutIssues,
-      errors: errors,
-      hasScreenshot: screenshotPng != null,
-    );
-  }
+  Capture toCapture({String? note, bool blocker = false}) => Capture(
+    id: id,
+    createdAt: createdAt,
+    route: route,
+    environment: environment,
+    calls: calls,
+    hiddenImageCalls: hiddenImageCalls,
+    layoutIssues: layoutIssues,
+    errors: errors,
+    hasScreenshot: screenshotPng != null,
+  ).reviewed(note: note, blocker: blocker);
 }
 
 /// The screens qa_lens opens. Set by the QaLens overlay.
@@ -146,6 +155,25 @@ class QaLensController extends ChangeNotifier {
   int _seq = 0;
   ({Capture capture, Uint8List? png})? _lastDeleted;
 
+  /// Set while a read or write is running. They run one at a time: a delete
+  /// that comes while an edit is being saved happens after it, not before.
+  Future<void>? _busy;
+
+  Future<T> _inTurn<T>(Future<T> Function() work) async {
+    // When nothing runs, [work] starts at once, in the caller's zone.
+    for (var busy = _busy; busy != null; busy = _busy) {
+      await busy;
+    }
+    final done = Completer<void>();
+    _busy = done.future;
+    try {
+      return await work();
+    } finally {
+      _busy = null;
+      done.complete();
+    }
+  }
+
   /// Saved captures, newest first.
   List<Capture> get captures => _captures;
 
@@ -171,15 +199,17 @@ class QaLensController extends ChangeNotifier {
   /// is left as it was; call it again to retry.
   Future<void> load() async {
     if (!enabled) return;
-    try {
-      _captures = await _repository.loadAll();
-      _loadError = null;
-    } on Object catch (error, stack) {
-      _loadError = error;
-      TidyLog.e('Could not read saved captures', tag: 'qa_lens', error: error, stackTrace: stack);
-    }
-    _loaded = true;
-    notifyListeners();
+    return _inTurn(() async {
+      try {
+        _captures = await _repository.loadAll();
+        _loadError = null;
+      } on Object catch (error, stack) {
+        _loadError = error;
+        TidyLog.e('Could not read saved captures', tag: 'qa_lens', error: error, stackTrace: stack);
+      }
+      _loaded = true;
+      notifyListeners();
+    });
   }
 
   /// Collects what is on screen right now. Nothing is saved yet.
@@ -190,7 +220,9 @@ class QaLensController extends ChangeNotifier {
     final records = current == null ? const <CallRecord>[] : _calls?.callsOn(current) ?? const <CallRecord>[];
     final shown = config.captureImageRequests ? records : records.where((r) => !r.isImage).toList();
     final redactor = config.redact ? const Redactor() : Redactor.none;
-    final calls = markDuplicates([for (final r in shown) r.snapshot(redactor)], window: config.duplicateWindow);
+    final calls = markDuplicates([
+      for (final r in shown) r.snapshot(redactor, rules: config.responseRules),
+    ], window: config.duplicateWindow);
     final device = _device();
     final screenshot = await _screenshot();
     return CaptureDraft(
@@ -254,10 +286,38 @@ class QaLensController extends ChangeNotifier {
   Future<Capture?> save(CaptureDraft draft, {String? note, bool blocker = false}) async {
     if (!enabled) return null;
     final capture = draft.toCapture(note: note, blocker: blocker);
-    await _repository.save(capture, screenshotPng: draft.screenshotPng);
-    _captures = [capture, ..._captures.where((c) => c.id != capture.id)];
-    notifyListeners();
-    return capture;
+    return _inTurn(() async {
+      await _repository.save(capture, screenshotPng: draft.screenshotPng);
+      _captures = [capture, ..._captures.where((c) => c.id != capture.id)];
+      notifyListeners();
+      return capture;
+    });
+  }
+
+  /// Sets the note (null for none) and blocker flag of a saved capture and,
+  /// when [screenshotPng] is given, replaces its screenshot. The capture keeps
+  /// its place in the list. Returns null, and saves nothing, when the capture
+  /// is no longer in [captures].
+  Future<Capture?> update(
+    Capture capture, {
+    required String? note,
+    required bool blocker,
+    Uint8List? screenshotPng,
+  }) async {
+    if (!enabled) return null;
+    return _inTurn(() async {
+      // Deleted since the editor opened: writing it would bring it back.
+      if (!_captures.any((c) => c.id == capture.id)) return null;
+      final updated = capture.reviewed(
+        note: note,
+        blocker: blocker,
+        hasScreenshot: capture.hasScreenshot || screenshotPng != null,
+      );
+      await _repository.save(updated, screenshotPng: screenshotPng);
+      _captures = [for (final c in _captures) c.id == updated.id ? updated : c];
+      notifyListeners();
+      return updated;
+    });
   }
 
   Future<Uint8List?> screenshotOf(String captureId) => _repository.screenshot(captureId);
@@ -265,31 +325,37 @@ class QaLensController extends ChangeNotifier {
   /// Deletes [capture]; [undoDelete] brings back the last one deleted.
   Future<void> delete(Capture capture) async {
     if (!enabled) return;
-    final png = capture.hasScreenshot ? await _repository.screenshot(capture.id) : null;
-    await _repository.delete(capture.id);
-    _lastDeleted = (capture: capture, png: png);
-    _captures = [
-      for (final c in _captures)
-        if (c.id != capture.id) c,
-    ];
-    notifyListeners();
+    return _inTurn(() async {
+      // An edit saved just before may have changed it: Undo brings back that.
+      final latest = _captures.where((c) => c.id == capture.id).firstOrNull ?? capture;
+      final png = latest.hasScreenshot ? await _repository.screenshot(latest.id) : null;
+      await _repository.delete(latest.id);
+      _lastDeleted = (capture: latest, png: png);
+      _captures = [
+        for (final c in _captures)
+          if (c.id != latest.id) c,
+      ];
+      notifyListeners();
+    });
   }
 
-  Future<void> undoDelete() async {
+  Future<void> undoDelete() => _inTurn(() async {
     final deleted = _lastDeleted;
     if (deleted == null) return;
     _lastDeleted = null;
     await _repository.save(deleted.capture, screenshotPng: deleted.png);
     _captures = [..._captures, deleted.capture]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     notifyListeners();
-  }
+  });
 
   Future<void> clear() async {
     if (!enabled) return;
-    await _repository.clear();
-    _lastDeleted = null;
-    _captures = const [];
-    notifyListeners();
+    return _inTurn(() async {
+      await _repository.clear();
+      _lastDeleted = null;
+      _captures = const [];
+      notifyListeners();
+    });
   }
 
   static Future<Uint8List?> _noScreenshot() async => null;

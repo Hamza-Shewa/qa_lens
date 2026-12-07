@@ -1,8 +1,7 @@
-// ignore_for_file: deprecated_member_use
 import 'dart:ui';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/src/domain/capture.dart';
 import 'package:qa_lens/src/services/error_collector.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';

@@ -10,7 +10,9 @@ A bug-report button for Flutter QA builds. Wrap your app once. Testers then tap 
 - an optional note and a **Blocker** switch, which is off by default
 - a mark-up step: draw on the screenshot, or cover personal data, before saving
 
-Captures are saved on the device and survive restarts. From the list, one button builds a **PDF** summary or an all-inclusive **HTML** report and opens the share sheet.
+In the capture sheet, tap the **HTTP calls** row to look through them before saving. A note is typed in the direction of its first letter, so Arabic reads right to left and English left to right whatever the language of the screen.
+
+Captures are saved on the device and survive restarts. To change one, open it and tap the pencil: you can rewrite the note, switch **Blocker** and draw more on the screenshot (marks already saved cannot be undone). To delete one, swipe its card or tap the bin on it, then tap **Undo** in the message if you change your mind. From the list, one button builds a **PDF** summary or an all-inclusive **HTML** report and opens the share sheet.
 
 **Mark-up.** In the capture sheet, tap **Mark up** under the screenshot to draw on it before saving: a pen, boxes, arrows, and **Hide**, which covers personal data with a solid black box. A blur could be reversed; the box cannot, and the pixels under it are not kept. There are four colours (red by default), Undo and Clear. **Done** saves the marked-up image in place of the screenshot, so the list and both reports show it. **Cancel** or back keeps the screenshot as it was, and asks first if you have drawn on it.
 
@@ -46,6 +48,7 @@ That is all. You don't add a navigator observer, an HTTP interceptor or any setu
 | `captureImageRequests` | `false` | List image downloads with the other calls. When off, they are only counted. Either way, images never push other calls out of the log: when it is full, the oldest image goes first. |
 | `projectPackages` | from the app | Your package names, used to tell your widgets from those of dependencies when locating a layout error. Rarely needed. |
 | `showButton` | `true` | Hide the floating button and trigger captures yourself (see below). |
+| `responseRules` | none | Read a call's real result from its response body (see below). |
 | `locale` | device | Language of qa_lens's own screens: English or Arabic, with full right-to-left layout. |
 
 ### Your own trigger
@@ -66,6 +69,33 @@ QaLens.install(enabled: flavor == 'qa');
 ```
 
 Like `QaLens`, it defaults to debug builds only, and with `enabled: false` it does nothing: a production build does not wrap its HTTP clients or keep their calls in memory.
+
+### Backends that answer 200 to everything
+
+When the status code is always 200 and the body says what happened, tell qa_lens which field to read:
+
+```dart
+QaLens(
+  responseRules: const [
+    QaResponseRule(
+      field: 'type',
+      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.info},
+      otherwise: QaOutcome.error,
+      message: 'messages',
+    ),
+  ],
+  child: const MyApp(),
+)
+```
+
+A call a rule marks as `error` counts as failed in the sheet, the list and both reports, with the field's value and the server's message. `warning` and `info` are coloured amber and blue and not counted as failed. In both reports, what a rule said (`type = 2`) is a chip on the call in that colour; a rule that says `success` adds no chip.
+
+- `field` and `message` are paths in the JSON body, dotted for nested values: `meta.status`, `errors.0.code`.
+- The first rule with an opinion wins. A response without the field, or one that is not JSON, is left to its status code.
+- A rule never clears an HTTP 4xx, 5xx or network error.
+- A body longer than `maxBodyBytes` is cut short, so it cannot be read.
+- The parts match `http_rules` in `tidy_log.yaml`, but qa_lens does not read that file: write the rules in code.
+- A rule reads the body before secrets are masked, so a rule on a masked field (`pinStatus`, say) still decides the colour and the failed count, while its value shows as `***`.
 
 ## How it works
 

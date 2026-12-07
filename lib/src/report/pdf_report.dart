@@ -317,7 +317,14 @@ class PdfReport {
       for (final call in c.calls)
         if (call.failed) call,
     ];
-    final codes = {for (final call in failed) call.statusCode?.toString() ?? strings.networkError}.join(', ');
+    // A 200 a response rule failed is listed by what the body said.
+    final codes = {
+      for (final call in failed)
+        if (call.verdict case final verdict? when call.overruled)
+          verdict.reason
+        else
+          call.statusCode?.toString() ?? strings.networkError,
+    }.join(', ');
     final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
     final otherIssues = c.layoutIssues.length - overflows;
     final note = c.note;
@@ -402,12 +409,14 @@ class PdfReport {
         ? strings.networkError
         : code == null
         ? strings.pending
+        : call.overruled
+        ? '$code'
         : '$code ${strings.statusWord(code)}';
     final color = call.error != null
         ? _colors.status5xx
         : code == null
         ? _colors.muted
-        : _colors.status(code).text;
+        : _colors.status(call.toneStatus).text;
     return _tableRow(compact: true, [
       pw.SizedBox(width: 46, child: _mono(call.method, 8.5, medium: true)),
       pw.SizedBox(
@@ -424,6 +433,7 @@ class PdfReport {
           crossAxisAlignment: pw.WrapCrossAlignment.center,
           children: [
             _mono(_cut(_pathOf(call.uri), 64), 8.5),
+            if (call.verdict case final verdict? when verdict.outcome != QaOutcome.success) _ruleChip(verdict),
             if (call.possibleDuplicate) _tag(strings.possibleDuplicateRun(call.duplicateRun)),
           ],
         ),
@@ -459,6 +469,19 @@ class PdfReport {
                 ),
                 style: _style(11.5, bold: true, color: _colors.status5xx),
               ),
+              if (call.verdict case final verdict?) ...[
+                pw.SizedBox(height: 4),
+                // Coloured by what the rule said: a rule's "success" on a 404
+                // is not why the call failed.
+                pw.Row(
+                  children: [
+                    pw.Text(strings.responseRule, style: _style(8.5, color: _colors.muted)),
+                    pw.SizedBox(width: 6),
+                    _ruleChip(verdict, size: 8.5),
+                  ],
+                ),
+                if (verdict.message case final message?) ...[pw.SizedBox(height: 2), _text(_cut(message, 120), 9.5)],
+              ],
               pw.SizedBox(height: 6),
               pw.Container(
                 padding: const pw.EdgeInsets.all(10),
@@ -659,6 +682,25 @@ class PdfReport {
     ),
     child: pw.Text(strings.blockerFlag, style: _style(8, bold: true, color: _colors.onBlocker)),
   );
+
+  /// What a response rule said about a call (`type = 2`), in the colours of
+  /// what it means.
+  pw.Widget _ruleChip(CallVerdict verdict, {double size = 7.5}) {
+    final tone = _colors.status(switch (verdict.outcome) {
+      QaOutcome.success => 200,
+      QaOutcome.info => 300,
+      QaOutcome.warning => 400,
+      QaOutcome.error => 500,
+    });
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: pw.BoxDecoration(
+        color: _pdf(tone.tint),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+      ),
+      child: _mono(_cut(verdict.reason, 40), size, color: tone.text, medium: true),
+    );
+  }
 
   pw.Widget _tag(String text) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),

@@ -8,7 +8,7 @@ import '../qa_lens_config.dart';
 import 'report_data.dart';
 
 /// The qa_lens version printed in report footers.
-const qaLensVersion = '0.1.0';
+const qaLensVersion = '0.1.1';
 
 /// The device as the report names it: OS and model, each optional.
 typedef DeviceName = ({String? os, String? model});

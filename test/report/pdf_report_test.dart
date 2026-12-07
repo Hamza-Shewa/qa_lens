@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/report/report_fonts.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:qa_lens/src/ui/theme/qa_colors.dart';
 
 import 'pdf_text.dart';
 
@@ -96,7 +99,116 @@ Future<String> textOf(PdfReport report, [List<ReportEntry>? list]) async =>
 PdfReport english() =>
     PdfReport(strings: const QaStringsEn(), fonts: fonts, shrink: (png, _) async => png, compress: false);
 
+final rejected = CapturedCall(
+  id: 20,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: 200,
+  verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+);
+
+final rejectedEntry = ReportEntry(
+  Capture(
+    id: 'rejected',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: [rejected],
+  ),
+);
+
+/// A call that failed by its status, and what a rule said about it.
+CapturedCall judged(int id, int status, QaOutcome outcome, String reason) => CapturedCall(
+  id: id,
+  method: 'POST',
+  uri: Uri.parse('https://qa.example.com/api/transfer/$id'),
+  startedAt: DateTime(2026, 12, 4, 14, 38),
+  duration: const Duration(milliseconds: 90),
+  statusCode: status,
+  verdict: CallVerdict(outcome: outcome, reason: reason),
+);
+
+ReportEntry entryWith(List<CapturedCall> calls) => ReportEntry(
+  Capture(
+    id: 'judged',
+    createdAt: DateTime(2026, 12, 4, 14, 38),
+    route: const RouteInfo(path: '/transfer'),
+    environment: env,
+    calls: calls,
+  ),
+);
+
 void main() {
+  test('a 200 the body calls a failure is listed with the failed calls', () async {
+    final text = await textOf(english(), [rejectedEntry]);
+
+    expect(text, contains('type = 2'));
+    expect(text, contains('Limit <b>reached</b>'));
+    expect(text, isNot(contains('200 OK')));
+    // The summary says what failed it, not just "200".
+    expect(text, contains('1 failed (type = 2)'));
+  });
+
+  test('a rule\'s verdict is a chip in the calls table, unless it says success', () async {
+    final text = await textOf(english(), [
+      entryWith([
+        judged(1, 500, QaOutcome.error, 'type = 2'),
+        judged(2, 200, QaOutcome.warning, 'type = 4'),
+        judged(3, 200, QaOutcome.success, 'type = 1'),
+      ]),
+    ]);
+
+    // In the table, and again under the failed call.
+    expect(RegExp('type = 2').allMatches(text), hasLength(2));
+    expect(RegExp('type = 4').allMatches(text), hasLength(1));
+    expect(text, isNot(contains('type = 1')));
+  });
+
+  test('a rule\'s chip is filled with the colour of what it says', () async {
+    // Only the rule chip fills with the 2xx and 3xx tints; 4xx is also the
+    // duplicate tag's, which these reports do not have.
+    Future<bool Function(Color)> fillsOf(List<CapturedCall> calls) async {
+      final doc = await english().document(info, [entryWith(calls)]);
+      final raw = latin1.decode(await doc.save());
+      final fills = <List<double>>[
+        for (final m in RegExp(r'(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) rg').allMatches(raw))
+          [for (var i = 1; i <= 3; i++) double.parse(m.group(i)!)],
+      ];
+      return (Color color) => fills.any(
+        (f) => (f[0] - color.r).abs() < 0.003 && (f[1] - color.g).abs() < 0.003 && (f[2] - color.b).abs() < 0.003,
+      );
+    }
+
+    const colors = QaColors.light;
+    final info3 = await fillsOf([judged(1, 200, QaOutcome.info, 'type = 3')]);
+    expect(info3(colors.status3xxTint), isTrue);
+    expect(info3(colors.status4xxTint), isFalse);
+
+    final warning = await fillsOf([judged(1, 200, QaOutcome.warning, 'type = 4')]);
+    expect(warning(colors.status4xxTint), isTrue);
+    expect(warning(colors.status3xxTint), isFalse);
+
+    final error = await fillsOf([judged(1, 200, QaOutcome.error, 'type = 2')]);
+    expect(error(colors.status2xxTint), isFalse);
+    expect(error(colors.status3xxTint), isFalse);
+
+    // Under a 404, a rule that says success is green: it is not the cause.
+    final success = await fillsOf([judged(1, 404, QaOutcome.success, 'type = 1')]);
+    expect(success(colors.status2xxTint), isTrue);
+  });
+
+  test('under a failed call the rule\'s word is labelled, even when it says success', () async {
+    final text = await textOf(english(), [
+      entryWith([judged(1, 404, QaOutcome.success, 'type = 1')]),
+    ]);
+
+    expect(text, contains('Response says'));
+    expect(RegExp('type = 1').allMatches(text), hasLength(1), reason: 'not in the table: it says success');
+    expect(text, contains('1 failed (404)'));
+  });
+
   test('the cover has the app, the totals and the redaction note', () async {
     final text = await textOf(english());
 
@@ -521,5 +633,26 @@ void main() {
       expect(runesIn(doc, 'Arabic-SemiBold'), isNotEmpty, reason: 'the Arabic title and headings are bold');
       expect(runesIn(doc, 'Arabic-Regular'), isNotEmpty);
     });
+  });
+
+  test('an Arabic report has a glyph for every character it draws, durations included', () async {
+    final missing = <String>[];
+    await runZoned(
+      () async {
+        final report = PdfReport(
+          strings: const QaStringsAr(),
+          fonts: fonts,
+          shrink: (png, _) async => png,
+          compress: false,
+        );
+        await (await report.document(info, entries())).save();
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) =>
+            line.startsWith('Unable to find a font') ? missing.add(line) : parent.print(zone, line),
+      ),
+    );
+
+    expect(missing, isEmpty, reason: 'pdf draws a crossed box for each of these');
   });
 }

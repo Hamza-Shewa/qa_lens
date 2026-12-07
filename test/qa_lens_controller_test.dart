@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -29,6 +30,17 @@ class _FlakyRepository extends MemoryCaptureRepository {
       return Future.error(const FileSystemException('Permission denied'));
     }
     return super.loadAll();
+  }
+}
+
+/// Holds every save until [gate] completes, like a slow disk.
+class _SlowRepository extends MemoryCaptureRepository {
+  Completer<void>? gate;
+
+  @override
+  Future<void> save(Capture capture, {Uint8List? screenshotPng}) async {
+    await gate?.future;
+    return super.save(capture, screenshotPng: screenshotPng);
   }
 }
 
@@ -205,6 +217,52 @@ void main() {
       expect(c.captures.single.id, saved.id);
       expect(await repository.screenshot(saved.id), png);
       expect(notified, 2);
+    });
+
+    test('a capture deleted while its edit is saving stays deleted, and Undo brings back the edit', () async {
+      final slow = _SlowRepository();
+      repository = slow;
+      final c = controller();
+      final saved = (await c.save(await c.draft(), note: 'old'))!;
+
+      slow.gate = Completer();
+      final editing = c.update(saved, note: 'new', blocker: true);
+      final deleting = c.delete(saved);
+      slow.gate!.complete();
+      await Future.wait([editing, deleting]);
+
+      expect(c.captures, isEmpty);
+      expect(await repository.loadAll(), isEmpty, reason: 'it would come back after a restart');
+
+      await c.undoDelete();
+      expect(c.captures.single.note, 'new');
+      expect((await repository.loadAll()).single.note, 'new');
+    });
+
+    test('Clear all while an edit is saving leaves nothing behind', () async {
+      final slow = _SlowRepository();
+      repository = slow;
+      final c = controller();
+      final saved = (await c.save(await c.draft(), note: 'old'))!;
+
+      slow.gate = Completer();
+      final editing = c.update(saved, note: 'new', blocker: false);
+      final clearing = c.clear();
+      slow.gate!.complete();
+      await Future.wait([editing, clearing]);
+
+      expect(c.captures, isEmpty);
+      expect(await repository.loadAll(), isEmpty);
+    });
+
+    test('an edit of a capture that is already deleted saves nothing', () async {
+      final c = controller();
+      final saved = (await c.save(await c.draft(), note: 'old'))!;
+      await c.delete(saved);
+
+      expect(await c.update(saved, note: 'new', blocker: true), isNull);
+      expect(c.captures, isEmpty);
+      expect(await repository.loadAll(), isEmpty);
     });
 
     test('clear removes everything and nothing is left to undo', () async {

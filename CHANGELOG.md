@@ -1,3 +1,12 @@
+## 0.1.1
+
+- `responseRules`: read a call's real result from its response body, for backends that answer 200 to everything. Each rule maps values to a `QaOutcome`, and the reports show what it said as a coloured chip.
+- Saved captures can be edited: note, Blocker and screenshot mark-up.
+- The screen's HTTP calls can be looked through from the capture sheet, before saving.
+- The note is typed and shown in the direction of its first letter, so Arabic notes read right to left and the cursor stays in place while deleting.
+- Each card in the captures list has a delete button, next to swipe-to-delete, and both offer Undo. A hint above the list says so.
+- Fix: a save that failed half way (a full disk, say) could replace the screenshot while the note stayed old. Both files are now written in full before either replaces the saved ones.
+
 ## 0.1.0
 
 First release.

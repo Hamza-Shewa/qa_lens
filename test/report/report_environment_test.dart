@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:qa_lens/src/domain/capture.dart';
@@ -31,6 +33,14 @@ void main() {
     expect(info.tester, 'qa-02');
     expect(info.qaLensVersion, qaLensVersion);
     expect(info.redacted, isTrue);
+  });
+
+  test('the version in report footers is the one in pubspec.yaml', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(r'^version:\s*(\S+)', multiLine: true).firstMatch(pubspec)?.group(1);
+
+    expect(version, isNotNull);
+    expect(qaLensVersion, version);
   });
 
   test('missing values read as a dash, and a blank tester is left out', () {
