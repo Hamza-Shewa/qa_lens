@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/report/report_fonts.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
+import 'package:qa_lens/src/ui/theme/qa_colors.dart';
 
 import 'pdf_text.dart';
 
@@ -162,6 +164,39 @@ void main() {
     expect(RegExp('type = 2').allMatches(text), hasLength(2));
     expect(RegExp('type = 4').allMatches(text), hasLength(1));
     expect(text, isNot(contains('type = 1')));
+  });
+
+  test('a rule\'s chip is filled with the colour of what it says', () async {
+    // Only the rule chip fills with the 2xx and 3xx tints; 4xx is also the
+    // duplicate tag's, which these reports do not have.
+    Future<bool Function(Color)> fillsOf(List<CapturedCall> calls) async {
+      final doc = await english().document(info, [entryWith(calls)]);
+      final raw = latin1.decode(await doc.save());
+      final fills = [
+        for (final m in RegExp(r'(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) rg').allMatches(raw))
+          [for (var i = 1; i <= 3; i++) double.parse(m.group(i)!)],
+      ];
+      return (color) => fills.any(
+        (f) => (f[0] - color.r).abs() < 0.003 && (f[1] - color.g).abs() < 0.003 && (f[2] - color.b).abs() < 0.003,
+      );
+    }
+
+    const colors = QaColors.light;
+    final info3 = await fillsOf([judged(1, 200, QaOutcome.info, 'type = 3')]);
+    expect(info3(colors.status3xxTint), isTrue);
+    expect(info3(colors.status4xxTint), isFalse);
+
+    final warning = await fillsOf([judged(1, 200, QaOutcome.warning, 'type = 4')]);
+    expect(warning(colors.status4xxTint), isTrue);
+    expect(warning(colors.status3xxTint), isFalse);
+
+    final error = await fillsOf([judged(1, 200, QaOutcome.error, 'type = 2')]);
+    expect(error(colors.status2xxTint), isFalse);
+    expect(error(colors.status3xxTint), isFalse);
+
+    // Under a 404, a rule that says success is green: it is not the cause.
+    final success = await fillsOf([judged(1, 404, QaOutcome.success, 'type = 1')]);
+    expect(success(colors.status2xxTint), isTrue);
   });
 
   test('under a failed call the rule\'s word is labelled, even when it says success', () async {
