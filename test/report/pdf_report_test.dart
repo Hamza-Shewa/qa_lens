@@ -381,6 +381,51 @@ void main() {
     expect(runesIn(doc, 'Arabic').any((r) => r >= 0xFE70 && r <= 0xFEFF), isTrue);
   });
 
+  test('right-to-left words are one space apart, even after a final ر', () async {
+    // pdf placed each right-to-left word by its ink, not its advance, so a
+    // word ending in ر, whose tail reaches left of its box, met the next
+    // word: "تقريرضمان الجودة".
+    final report = PdfReport(
+      strings: const QaStringsAr(),
+      fonts: fonts,
+      shrink: (png, _) async => png,
+      compress: false,
+    );
+    final capture = Capture(
+      id: 'reh',
+      createdAt: DateTime(2026, 12, 4),
+      route: const RouteInfo(path: '/ads'),
+      environment: env,
+      note: 'نهر كبير يمر بجانب دار واسعة',
+    );
+    final runs = await pdfWordsAt(await report.document(info, [ReportEntry(capture)]));
+    String drawn(String word) => String.fromCharCodes(bidi.BidiString.fromLogical(word).paragraphs.single.bidiText);
+
+    /// The runs on the line of [run], right to left.
+    List<({String text, double x, double y, PdfTtfFont font, double size})> lineOf(
+      ({String text, double x, double y, PdfTtfFont font, double size}) run,
+    ) => [
+      for (final r in runs)
+        if (r.y == run.y && r.size == run.size) r,
+    ]..sort((a, b) => b.x.compareTo(a.x));
+
+    final title = runs.reduce((a, b) => b.size > a.size ? b : a);
+    final note = runs.firstWhere((r) => r.text == drawn('واسعة'));
+    for (final (name, line, words) in [('title', lineOf(title), 3), ('note', lineOf(note), 6)]) {
+      expect(line, hasLength(words), reason: 'the $name is one line');
+      for (var i = 1; i < line.length; i++) {
+        final (right, left) = (line[i - 1], line[i]);
+        final advance = left.font.stringMetrics(left.text).advanceWidth * left.size;
+        final space = left.font.stringMetrics(' ').advanceWidth * left.size;
+        expect(
+          right.x - left.x,
+          closeTo(advance + space, 0.01),
+          reason: 'in the $name, "${right.text}" starts one space after "${left.text}" ends',
+        );
+      }
+    }
+  });
+
   group('Arabic in bodies, routes and error messages is shaped and in reading order', () {
     /// How one Arabic word looks drawn: its joined letter forms, last
     /// letter first, as pdf draws a word left to right.
