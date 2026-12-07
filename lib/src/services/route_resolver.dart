@@ -6,12 +6,20 @@ import '../domain/capture.dart';
 /// Where the app is right now: the full route path, the router URL when there
 /// is one, and the route that new calls and errors belong to.
 class RouteSnapshot {
-  const RouteSnapshot(this.info, this.current);
+  const RouteSnapshot(this.info, this.current, {this.below = const []});
 
   final RouteInfo info;
 
   /// The route on top, as an identity token. Null before the first route.
   final Route<Object?>? current;
+
+  /// The routes still showing under [current] when it is a dialog, bottom
+  /// sheet or menu: the popups under it and the page under them, bottom
+  /// first. Empty when [current] is a page.
+  final List<Route<Object?>> below;
+
+  /// Every route on screen, bottom first: what a capture collects from.
+  List<Route<Object?>> get shown => [...below, ?current];
 
   static const empty = RouteSnapshot(RouteInfo.unknown, null);
 }
@@ -57,9 +65,15 @@ class RouteResolver {
       final stack = <ModalRoute<Object?>>[];
       final path = StringBuffer();
       _write(top, path, stack);
+      // A dialog, sheet or menu leaves the page under it on screen.
+      var page = stack.length - 1;
+      while (page > 0 && stack[page] is PopupRoute) {
+        page--;
+      }
       return RouteSnapshot(
         RouteInfo(path: path.isEmpty ? '/' : path.toString(), location: walk.location),
         stack.lastOrNull,
+        below: page < 0 ? const [] : stack.sublist(page, stack.length - 1),
       );
     } on Object {
       return _cached;

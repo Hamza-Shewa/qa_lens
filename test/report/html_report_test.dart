@@ -91,7 +91,7 @@ final rejected = CapturedCall(
   startedAt: DateTime(2026, 12, 4, 14, 38),
   duration: const Duration(milliseconds: 90),
   statusCode: 200,
-  verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+  verdicts: [const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>')],
 );
 
 final rejectedEntry = ReportEntry(
@@ -112,7 +112,7 @@ CapturedCall judged(int id, int status, QaOutcome outcome, String reason) => Cap
   startedAt: DateTime(2026, 12, 4, 14, 38),
   duration: const Duration(milliseconds: 90),
   statusCode: status,
-  verdict: CallVerdict(outcome: outcome, reason: reason),
+  verdicts: [CallVerdict(outcome: outcome, reason: reason)],
 );
 
 ReportEntry entryWith(List<CapturedCall> calls) => ReportEntry(
@@ -131,11 +131,12 @@ void main() {
 
     expect(page, contains('<li class="call failed">'));
     expect(page, contains('<span class="chip c-5">200</span>'));
-    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi></span>'));
+    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi> · Error</span>'));
+    expect(page, contains('<span class="chip c-5 issue">App issue</span>'));
     expect(page, isNot(contains('200 OK')));
     expect(
       page,
-      contains('Response says: <code dir="ltr">type = 2</code> · <bdi>Limit &lt;b&gt;reached&lt;/b&gt;</bdi>'),
+      contains('Response says: <code dir="ltr">type = 2</code> · Error · <bdi>Limit &lt;b&gt;reached&lt;/b&gt;</bdi>'),
     );
   });
 
@@ -144,9 +145,13 @@ void main() {
       entryWith([judged(1, 500, QaOutcome.error, 'type = 2'), judged(2, 404, QaOutcome.success, 'type = 1')]),
     ]);
 
-    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi></span>'));
-    expect(page, isNot(contains('<bdi dir="ltr">type = 1</bdi></span>')), reason: 'no chip for success');
+    expect(page, contains('<span class="chip c-5"><bdi dir="ltr">type = 2</bdi> · Error</span>'));
+    // Success has its chip too, so a tester sees the watcher ran.
+    expect(page, contains('<span class="chip c-2"><bdi dir="ltr">type = 1</bdi> · Success</span>'));
     expect(page, contains('<p class="verdict" style="color:var(--s2)">Response says: <code dir="ltr">type = 1</code>'));
+    // A 500 is the backend's, whatever the body says; a 404 is the app's.
+    expect(page, contains('<span class="chip c-5 issue">Backend issue</span>'));
+    expect(page, contains('<span class="chip c-5 issue">App issue</span>'));
   });
 
   test('one offline file: nothing is loaded from the network', () async {

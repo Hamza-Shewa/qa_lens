@@ -68,11 +68,13 @@ void main() {
     expect(tester.getSemantics(find.text('Box')), isSemantics(label: 'Box', isSelected: false));
     expect(tester.getSemantics(find.byTooltip('Red')), isSemantics(tooltip: 'Red', isSelected: true));
     expect(tester.getSemantics(find.byTooltip('Blue')), isSemantics(tooltip: 'Blue', isSelected: false));
-    expect(
-      find.ancestor(of: find.byKey(MarkupPage.imageKey), matching: find.byType(RepaintBoundary)),
-      findsWidgets,
-      reason: 'the canvas repaints on its own',
-    );
+    // Its own boundary, right around it: the route and Scaffold have others.
+    Element? parent;
+    tester.element(find.byKey(MarkupPage.imageKey)).visitAncestorElements((e) {
+      parent = e;
+      return false;
+    });
+    expect(parent?.widget, isA<RepaintBoundary>(), reason: 'the canvas repaints on its own');
   });
 
   testWidgets('every toolbar control is at least 48 dp', (tester) async {

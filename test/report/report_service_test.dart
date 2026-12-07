@@ -48,6 +48,7 @@ void main() {
   late List<Uint8List> pdfPrepared;
   late List<Uint8List> htmlPrepared;
   Object? buildError;
+  Object? prepareError;
 
   final png = Uint8List.fromList([1, 2, 3]);
   final shrunk = Uint8List.fromList([4]);
@@ -60,10 +61,12 @@ void main() {
     info: (_) async => info(),
     preparePdf: (p) async {
       pdfPrepared.add(p);
+      if (prepareError case final error?) throw error;
       return shrunk;
     },
     prepareHtml: (p) async {
       htmlPrepared.add(p);
+      if (prepareError case final error?) throw error;
       return jpeg;
     },
     buildPdf: (job) async {
@@ -92,6 +95,7 @@ void main() {
     pdfPrepared = [];
     htmlPrepared = [];
     buildError = null;
+    prepareError = null;
     ReportService.lastFormat = null;
   });
 
@@ -129,6 +133,18 @@ void main() {
     expect(file.fileName, 'qa-report-masrfi-plus-20261204-1440.html');
     expect(file.mimeType, 'text/html');
   });
+
+  for (final format in ReportFormat.values) {
+    test('a screenshot that cannot be read leaves a ${format.name} report without it, not without a report', () async {
+      prepareError = const FormatException('Invalid image data');
+
+      await service().build(format, const QaStringsEn());
+
+      final job = jobs.single;
+      expect(job.entries, hasLength(2));
+      expect(job.entries.map((e) => (e.screenshotPng, e.image)), everyElement((null, null)));
+    });
+  }
 
   test('share hands the file to the share sheet and remembers the format', () async {
     const origin = Rect.fromLTWH(10, 20, 300, 48);

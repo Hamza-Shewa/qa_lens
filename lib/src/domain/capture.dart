@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-/// What a `QaResponseRule` says a response means. The names match the
-/// outcomes of `http_rules` in `tidy_log.yaml`.
+/// What a `QaResponseRule` says a response means. The first four names match
+/// the outcomes of `http_rules` in `tidy_log.yaml`.
+///
+/// Listed from least to most severe: when several rules judge one call, the
+/// most severe outcome decides it.
 enum QaOutcome {
   /// The call did what it was asked.
   success,
@@ -12,9 +15,31 @@ enum QaOutcome {
   /// Not a failure, but worth a look. Shown in amber.
   warning,
 
-  /// The call failed, whatever its status code: counted as failed and shown
-  /// in red.
+  /// The call failed, whatever its status code, for example a validation or
+  /// business error: counted as failed, shown in red and flagged as an app
+  /// issue, like an HTTP 4xx.
   error,
+
+  /// The backend itself broke, whatever its status code: counted as failed,
+  /// shown in red and always flagged as a backend issue, like an HTTP 5xx.
+  serverError;
+
+  /// Counted as a failed call.
+  bool get failed => this == error || this == serverError;
+}
+
+/// Which side most likely caused a failed call. See [CapturedCall.issue].
+enum QaIssueOrigin {
+  /// The app sent a request the backend refused (4xx), or a response rule
+  /// says [QaOutcome.error].
+  app,
+
+  /// The backend failed (5xx), or a response rule says
+  /// [QaOutcome.serverError].
+  backend,
+
+  /// No response arrived: offline, timed out, DNS or TLS failed, or HTTP 408.
+  network,
 }
 
 /// Where the app was when something happened.
@@ -53,7 +78,7 @@ class RouteInfo {
 /// What a `QaResponseRule` read in a response body.
 @immutable
 class CallVerdict {
-  const CallVerdict({required this.outcome, required this.reason, this.message});
+  const CallVerdict({required this.outcome, required this.reason, this.message, this.name});
 
   final QaOutcome outcome;
 
@@ -63,13 +88,34 @@ class CallVerdict {
   /// The backend's own text about it, when the rule names one.
   final String? message;
 
-  Map<String, Object?> toJson() => {'outcome': outcome.name, 'reason': reason, 'message': message};
+  /// The rule's `name`, when it has one.
+  final String? name;
+
+  /// What the verdict's chip says: the rule's name, or else [reason].
+  String get label => name ?? reason;
+
+  Map<String, Object?> toJson() => {'outcome': outcome.name, 'reason': reason, 'message': message, 'name': name};
 
   factory CallVerdict.fromJson(Map<String, Object?> json) => CallVerdict(
     outcome: QaOutcome.values.asNameMap()[json['outcome']] ?? QaOutcome.info,
     reason: json['reason'] as String? ?? '',
     message: json['message'] as String?,
+    name: json['name'] as String?,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CallVerdict &&
+      other.outcome == outcome &&
+      other.reason == reason &&
+      other.message == message &&
+      other.name == name;
+
+  @override
+  int get hashCode => Object.hash(outcome, reason, message, name);
+
+  @override
+  String toString() => '${outcome.name}: $label';
 }
 
 /// One HTTP call made while a screen was showing.
@@ -93,7 +139,7 @@ class CapturedCall {
     this.duplicateRun = 1,
     this.masked = 0,
     this.requestFingerprint,
-    this.verdict,
+    this.verdicts = const [],
   });
 
   final int id;
@@ -133,8 +179,19 @@ class CapturedCall {
   /// Kept in memory only: not in [toJson], so null for saved captures.
   final String? requestFingerprint;
 
-  /// What the response body says about the call; null without a rule for it.
-  final CallVerdict? verdict;
+  /// What each response rule that found its field read in the body, in the
+  /// order of the rules. Empty without a rule for it.
+  final List<CallVerdict> verdicts;
+
+  /// The verdict that decides the call: the most severe of [verdicts], the
+  /// first one on a tie. Null without any.
+  CallVerdict? get verdict {
+    CallVerdict? worst;
+    for (final v in verdicts) {
+      if (worst == null || v.outcome.index > worst.outcome.index) worst = v;
+    }
+    return worst;
+  }
 
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
@@ -157,7 +214,7 @@ class CapturedCall {
     duplicateRun: run,
     masked: masked,
     requestFingerprint: requestFingerprint,
-    verdict: verdict,
+    verdicts: verdicts,
   );
 
   /// True when the call had not finished when the screen was captured.
@@ -165,7 +222,23 @@ class CapturedCall {
 
   /// A network error, a 4xx/5xx response, or a response whose body says it
   /// failed.
-  bool get failed => error != null || (statusCode != null && statusCode! >= 400) || verdict?.outcome == QaOutcome.error;
+  bool get failed => error != null || (statusCode != null && statusCode! >= 400) || (verdict?.outcome.failed ?? false);
+
+  /// Which side most likely caused the call to fail; null when it did not
+  /// fail. The HTTP status speaks first, then the response rules, so a
+  /// `type = 3` rule that says [QaOutcome.serverError] makes a 200 a backend
+  /// issue.
+  QaIssueOrigin? get issue {
+    if (!failed) return null;
+    final code = statusCode;
+    if (code == null) return QaIssueOrigin.network;
+    if (code == 408) return QaIssueOrigin.network;
+    if (code >= 500) return QaIssueOrigin.backend;
+    if (code >= 400) return QaIssueOrigin.app;
+    // Otherwise a rule said error, or a response arrived and reading it
+    // failed in the app.
+    return verdict?.outcome == QaOutcome.serverError ? QaIssueOrigin.backend : QaIssueOrigin.app;
+  }
 
   /// The status whose colour the call takes: a [verdict] can make a 200
   /// look like an error or a warning.
@@ -203,7 +276,7 @@ class CapturedCall {
     'duplicateOf': duplicateOf,
     'duplicateRun': duplicateRun,
     'masked': masked,
-    'verdict': verdict?.toJson(),
+    'verdicts': [for (final v in verdicts) v.toJson()],
   };
 
   factory CapturedCall.fromJson(Map<String, Object?> json) {
@@ -225,7 +298,15 @@ class CapturedCall {
       duplicateOf: json['duplicateOf'] as int?,
       duplicateRun: json['duplicateRun'] as int? ?? 1,
       masked: json['masked'] as int? ?? 0,
-      verdict: json['verdict'] is Map ? CallVerdict.fromJson(_map(json['verdict'])) : null,
+      verdicts: switch (json) {
+        {'verdicts': final List<Object?> list} => [
+          for (final v in list)
+            if (v is Map) CallVerdict.fromJson(_map(v)),
+        ],
+        // Saved by 0.1.x, which kept one verdict.
+        {'verdict': final Map<Object?, Object?> one} => [CallVerdict.fromJson(_map(one))],
+        _ => const [],
+      },
     );
   }
 }

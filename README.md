@@ -62,11 +62,17 @@ Backend that answers 200 and puts the result in `type`?
 ```dart
 QaLens(
   responseRules: const [
-    QaResponseRule(field: 'type', values: {1: QaOutcome.success, 2: QaOutcome.error}, message: 'messages'),
+    QaResponseRule(
+      field: 'type',
+      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
+      message: 'messages',
+    ),
   ],
   child: const MyApp(),
 )
 ```
+
+Each rule shows as a chip on the call, and `serverError` always flags the call as a **Backend issue**.
 
 Every option, how capture works, the full list of what is masked and the known limits: [doc/details.md](doc/details.md).
 

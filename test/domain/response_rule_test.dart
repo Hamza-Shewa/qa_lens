@@ -107,7 +107,7 @@ void main() {
     expect((call.failed, call.toneStatus, call.overruled), (true, 500, false));
   });
 
-  test('nested paths, and the first rule with a verdict wins', () {
+  test('every rule with an opinion gives a verdict, and the most severe decides', () {
     final call = judged(
       {
         'meta': {
@@ -117,12 +117,81 @@ void main() {
       },
       rules: const [
         QaResponseRule(field: 'missing', otherwise: QaOutcome.warning),
-        QaResponseRule(field: 'meta.codes.0', values: {'e1': QaOutcome.error}),
         envelope,
+        QaResponseRule(field: 'meta.codes.0', values: {'e1': QaOutcome.error}, name: 'Codes'),
       ],
     );
 
+    // In the order of the rules; the rule without its field says nothing.
+    expect(call.verdicts.map((v) => (v.outcome, v.label)), [
+      (QaOutcome.success, 'type = 1'),
+      (QaOutcome.error, 'Codes'),
+    ]);
     expect((call.verdict!.outcome, call.verdict!.reason), (QaOutcome.error, 'meta.codes.0 = E1'));
+    expect(call.failed, isTrue);
+  });
+
+  test('on a tie, the first rule decides', () {
+    final call = judged(
+      {'a': 1, 'b': 1},
+      rules: const [
+        QaResponseRule(field: 'a', otherwise: QaOutcome.warning, name: 'A'),
+        QaResponseRule(field: 'b', otherwise: QaOutcome.warning, name: 'B'),
+      ],
+    );
+
+    expect(call.verdict!.name, 'A');
+  });
+
+  group('server error', () {
+    const backend = QaResponseRule(
+      field: 'type',
+      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
+    );
+
+    test('a 200 whose body says the server failed is a failed backend issue', () {
+      final call = judged({'type': 3}, rules: const [backend]);
+
+      expect(call.verdict!.outcome, QaOutcome.serverError);
+      expect((call.failed, call.toneStatus, call.overruled), (true, 599, true));
+      expect(call.issue, QaIssueOrigin.backend);
+    });
+
+    test('a 200 whose body says error is an app issue', () {
+      expect(judged({'type': 2}, rules: const [backend]).issue, QaIssueOrigin.app);
+    });
+
+    test('a server error outranks an error from another rule', () {
+      final call = judged(
+        {'type': 3, 'code': 'E'},
+        rules: const [
+          QaResponseRule(field: 'code', otherwise: QaOutcome.error),
+          backend,
+        ],
+      );
+
+      expect(call.issue, QaIssueOrigin.backend);
+    });
+
+    test('a call that did not fail has no issue', () {
+      expect(judged({'type': 1}, rules: const [backend]).issue, isNull);
+    });
+  });
+
+  test('the HTTP status says which side failed before any rule', () {
+    for (final (status, origin) in [
+      (500, QaIssueOrigin.backend),
+      (503, QaIssueOrigin.backend),
+      (404, QaIssueOrigin.app),
+      (401, QaIssueOrigin.app),
+      (408, QaIssueOrigin.network),
+    ]) {
+      // `type = 3` would say backend; the status speaks first.
+      final call = judged({'type': 1}, status: status);
+      expect(call.issue, origin, reason: '$status');
+    }
+    final offline = CapturedCall(id: 1, method: 'GET', uri: Uri(), startedAt: DateTime(2026), error: 'SocketException');
+    expect(offline.issue, QaIssueOrigin.network);
   });
 
   test('the verdict is decided on the real value but never shows a masked one', () {
@@ -138,15 +207,34 @@ void main() {
     expect(shown, contains('***'));
   });
 
-  test('the verdict is saved with the call', () {
-    final call = judged({'type': 2, 'messages': 'No'});
+  test('the verdicts are saved with the call, names included', () {
+    final call = judged(
+      {'type': 2, 'messages': 'No'},
+      rules: const [
+        envelope,
+        QaResponseRule(field: 'type', values: {2: QaOutcome.serverError}, name: 'Backend'),
+      ],
+    );
 
     final read = CapturedCall.fromJson((jsonDecode(jsonEncode(call.toJson())) as Map).cast<String, Object?>());
 
-    expect(
-      (read.failed, read.verdict!.outcome, read.verdict!.reason, read.verdict!.message),
-      (true, QaOutcome.error, 'type = 2', 'No'),
-    );
+    expect(read.verdicts, call.verdicts);
+    expect(read.verdicts.map((v) => (v.name, v.message)), [(null, 'No'), ('Backend', null)]);
+    expect((read.failed, read.issue, read.verdict!.name), (true, QaIssueOrigin.backend, 'Backend'));
+  });
+
+  test('a call saved by 0.1.x, with one verdict, still reads', () {
+    final read = CapturedCall.fromJson({
+      'id': 1,
+      'method': 'GET',
+      'uri': 'https://qa.example.com/a',
+      'startedAt': '2026-12-01T10:00:00.000',
+      'statusCode': 200,
+      'verdict': {'outcome': 'error', 'reason': 'type = 2', 'message': 'No'},
+    });
+
+    expect(read.verdicts, [const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'No')]);
+    expect(read.failed, isTrue);
   });
 
   test('a capture applies the rules from the config', () async {

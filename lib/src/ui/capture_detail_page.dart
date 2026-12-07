@@ -375,36 +375,34 @@ class _CallTileState extends State<CallTile> {
                               style: mono.copyWith(fontSize: 13, height: 20 / 13),
                             ),
                           ),
-                          if (call.verdict case final verdict? when verdict.outcome != QaOutcome.success) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          if (call.issue != null || call.verdicts.isNotEmpty || call.possibleDuplicate) ...[
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
                               children: [
-                                ExcludeSemantics(
-                                  child: Icon(
-                                    verdict.outcome == QaOutcome.error ? Icons.error_outline : Icons.info_outline,
-                                    size: 16,
-                                    color: tone.text,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    verdict.message ?? verdict.reason,
-                                    textDirection: textDirectionOf(verdict.message ?? verdict.reason),
-                                    textAlign: screenStart,
-                                    maxLines: _open ? null : 2,
-                                    overflow: _open ? null : TextOverflow.ellipsis,
-                                    style: text.bodySmall!.copyWith(color: tone.text),
-                                  ),
-                                ),
+                                if (call.issue case final issue?) IssueChip(origin: issue),
+                                for (final verdict in call.verdicts) WatcherChip(verdict: verdict),
+                                if (call.possibleDuplicate)
+                                  QaChip.duplicate(context, strings.possibleDuplicateRun(call.duplicateRun)),
                               ],
                             ),
                           ],
-                          if (call.possibleDuplicate) ...[
-                            const SizedBox(height: 6),
-                            QaChip.duplicate(context, strings.possibleDuplicateRun(call.duplicateRun)),
-                          ],
+                          // The backend's own words about anything but success.
+                          for (final verdict in call.verdicts)
+                            if (verdict.message case final message? when verdict.outcome != QaOutcome.success) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                message,
+                                textDirection: textDirectionOf(message),
+                                textAlign: screenStart,
+                                maxLines: _open ? null : 2,
+                                overflow: _open ? null : TextOverflow.ellipsis,
+                                style: text.bodySmall!.copyWith(
+                                  color: colors.status(WatcherChip.toneOf(verdict.outcome)).text,
+                                ),
+                              ),
+                            ],
                         ],
                       ),
                     ),
@@ -523,8 +521,14 @@ class _RequestPanel extends StatelessWidget {
           const SizedBox(height: 8),
           fact(strings.status, _statusLabel(strings, call), color: statusColor),
           if (call.error case final error?) fact(strings.networkError, error, color: colors.status5xx),
-          if (call.verdict case final verdict?) ...[
-            fact(strings.responseRule, verdict.reason, color: statusColor, mono: true),
+          if (call.issue case final issue?) fact(strings.issue, strings.issueOrigin(issue), color: statusColor),
+          for (final verdict in call.verdicts) ...[
+            fact(
+              verdict.name ?? strings.responseRule,
+              '${verdict.reason} · ${strings.outcomeWord(verdict.outcome)}',
+              color: colors.status(WatcherChip.toneOf(verdict.outcome)).text,
+              mono: true,
+            ),
             if (verdict.message case final message?) fact('', message),
           ],
           fact(strings.started, strings.preciseTime(call.startedAt), mono: true),

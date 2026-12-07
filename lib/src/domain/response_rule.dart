@@ -16,6 +16,11 @@ import 'capture.dart';
 ///       otherwise: QaOutcome.error,
 ///       message: 'messages',
 ///     ),
+///     QaResponseRule(
+///       name: 'Backend',
+///       field: 'type',
+///       values: {3: QaOutcome.serverError},
+///     ),
 ///   ],
 ///   child: const MyApp(),
 /// )
@@ -25,9 +30,17 @@ import 'capture.dart';
 /// `2` matches `'2'`, strings match without case, and a response without
 /// [field] is left to its HTTP status. A rule can mark a call as failed,
 /// but never clears an HTTP 4xx, 5xx or network error.
+///
+/// Every rule that finds its field gives a verdict, shown as a chip on the
+/// call; the most severe one decides the call. A rule that says
+/// [QaOutcome.serverError] always flags the call as a backend issue.
 @immutable
 class QaResponseRule {
-  const QaResponseRule({required this.field, this.values = const {}, this.otherwise, this.message});
+  const QaResponseRule({required this.field, this.values = const {}, this.otherwise, this.message, this.name});
+
+  /// What the rule's chip says, `Backend` say. Without one the chip shows
+  /// the field and its value: `type = 3`.
+  final String? name;
 
   /// The path in the JSON body, dotted for nested fields: `meta.status`,
   /// `errors.0.code`.
@@ -63,34 +76,39 @@ class QaResponseRule {
       other.field == field &&
       mapEquals(other.values, values) &&
       other.otherwise == otherwise &&
-      other.message == message;
+      other.message == message &&
+      other.name == name;
 
   @override
-  int get hashCode => Object.hash(field, otherwise, message, values.length);
+  int get hashCode => Object.hash(field, otherwise, message, name, values.length);
 }
 
-/// The verdict of the first of [rules] that has one about a response.
+/// The verdict of each of [rules] that has one about a response, in order.
 ///
 /// [body] is the response as received and decides. The texts are read from
 /// [shown], the body as it will be saved, so a verdict never shows what
 /// redaction masked.
-CallVerdict? judgeResponse(List<QaResponseRule> rules, {required String? body, required String? shown}) {
-  if (rules.isEmpty) return null;
+List<CallVerdict> judgeResponse(List<QaResponseRule> rules, {required String? body, required String? shown}) {
+  if (rules.isEmpty) return const [];
   final json = _decode(body);
-  if (json == null) return null;
+  if (json == null) return const [];
+  final visible = _decode(shown);
+  final verdicts = <CallVerdict>[];
   for (final rule in rules) {
     final outcome = rule.judge(json);
     if (outcome == null) continue;
-    final visible = _decode(shown);
     final (found, value) = _lookup(visible, rule.field);
     final message = rule.message;
-    return CallVerdict(
-      outcome: outcome,
-      reason: found && value is! Map && value is! List ? '${rule.field} = ${_short('$value', 60)}' : rule.field,
-      message: message == null ? null : _textAt(visible, message),
+    verdicts.add(
+      CallVerdict(
+        outcome: outcome,
+        reason: found && value is! Map && value is! List ? '${rule.field} = ${_short('$value', 60)}' : rule.field,
+        message: message == null ? null : _textAt(visible, message),
+        name: rule.name,
+      ),
     );
   }
-  return null;
+  return verdicts;
 }
 
 Object? _decode(String? body) {

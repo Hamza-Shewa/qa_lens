@@ -12,6 +12,22 @@ import 'package:qa_lens/src/qa_lens_controller.dart';
 import 'package:qa_lens/src/services/error_collector.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';
 
+/// A dialog, as far as the capture cares: a route that does not hide the
+/// page under it.
+class _Popup extends PopupRoute<void> {
+  @override
+  Color? get barrierColor => null;
+  @override
+  bool get barrierDismissible => true;
+  @override
+  String? get barrierLabel => null;
+  @override
+  Duration get transitionDuration => Duration.zero;
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
+      const SizedBox();
+}
+
 class _Route extends PageRouteBuilder<void> {
   _Route() : super(pageBuilder: (_, _, _) => const SizedBox());
 }
@@ -33,6 +49,17 @@ class _FlakyRepository extends MemoryCaptureRepository {
   }
 }
 
+/// Holds the first read until [gate] completes.
+class _SlowLoadRepository extends MemoryCaptureRepository {
+  final gate = Completer<void>();
+
+  @override
+  Future<List<Capture>> loadAll() async {
+    await gate.future;
+    return super.loadAll();
+  }
+}
+
 /// Holds every save until [gate] completes, like a slow disk.
 class _SlowRepository extends MemoryCaptureRepository {
   Completer<void>? gate;
@@ -44,11 +71,27 @@ class _SlowRepository extends MemoryCaptureRepository {
   }
 }
 
+/// Fails the next save when [failNextSave] is set, like a full disk.
+class _FullDiskRepository extends MemoryCaptureRepository {
+  bool failNextSave = false;
+
+  @override
+  Future<void> save(Capture capture, {Uint8List? screenshotPng}) {
+    if (failNextSave) {
+      failNextSave = false;
+      return Future.error(const FileSystemException('No space left on device'));
+    }
+    return super.save(capture, screenshotPng: screenshotPng);
+  }
+}
+
 void main() {
   final t0 = DateTime(2026, 12, 4, 14, 38, 12);
   late _Route home;
   late _Route ad;
   late Object? current;
+  // The routes still showing under [current], when it is a dialog.
+  var below = <Route<Object?>>[];
   late DateTime now;
   late CallLog log;
   late ErrorCollector errors;
@@ -58,7 +101,7 @@ void main() {
   QaLensController controller({QaLensConfig config = const QaLensConfig()}) => QaLensController(
     repository: repository,
     config: config,
-    route: () => RouteSnapshot(const RouteInfo(path: '/home/ads/ad'), current as Route<Object?>?),
+    route: () => RouteSnapshot(const RouteInfo(path: '/home/ads/ad'), current as Route<Object?>?, below: below),
     calls: log,
     errors: errors,
     screenshot: () async => png,
@@ -69,6 +112,7 @@ void main() {
     home = _Route();
     ad = _Route();
     current = home;
+    below = [];
     now = t0;
     log = CallLog()..currentRoute = () => current;
     errors = ErrorCollector(currentRoute: () => current, locate: (_, {projectPackages}) => null);
@@ -86,6 +130,24 @@ void main() {
       expect(draft.calls.map((c) => c.uri.path), ['/ads/1']);
       expect(draft.route.path, '/home/ads/ad');
       expect(draft.screenshotPng, png);
+    });
+
+    test('with a dialog open, the page under it is captured too', () async {
+      log.start('GET', Uri.parse('https://qa/home'));
+      current = ad;
+      log.start('POST', Uri.parse('https://qa/pay'));
+      errors.recordError(StateError('on the page'), null);
+      // The page's error dialog opens; a Retry is made from it.
+      final dialog = _Popup();
+      current = dialog;
+      below = [ad];
+      log.start('POST', Uri.parse('https://qa/pay/retry'));
+      errors.recordError(StateError('in the dialog'), null);
+
+      final draft = await controller().draft();
+
+      expect(draft.calls.map((c) => c.uri.path), ['/pay', '/pay/retry']);
+      expect(draft.errors.map((e) => e.message), ['Bad state: on the page', 'Bad state: in the dialog']);
     });
 
     test('masks secrets by default and keeps them with redact: false', () async {
@@ -219,6 +281,33 @@ void main() {
       expect(notified, 2);
     });
 
+    test('deleting the same capture twice (a double tap) keeps its screenshot for Undo', () async {
+      final c = controller();
+      final saved = (await c.save(await c.draft()))!;
+
+      await Future.wait([c.delete(saved), c.delete(saved)]);
+      await c.undoDelete();
+
+      expect(c.captures.single.id, saved.id);
+      expect(await repository.screenshot(saved.id), png);
+    });
+
+    test('an Undo that fails to save can be tried again', () async {
+      final disk = _FullDiskRepository();
+      repository = disk;
+      final c = controller();
+      final saved = (await c.save(await c.draft()))!;
+      await c.delete(saved);
+
+      disk.failNextSave = true;
+      await expectLater(c.undoDelete(), throwsA(isA<FileSystemException>()));
+      expect(c.captures, isEmpty);
+
+      await c.undoDelete();
+      expect(c.captures.single.id, saved.id);
+      expect(await repository.screenshot(saved.id), png);
+    });
+
     test('a capture deleted while its edit is saving stays deleted, and Undo brings back the edit', () async {
       final slow = _SlowRepository();
       repository = slow;
@@ -276,6 +365,32 @@ void main() {
 
       expect(c.captures, isEmpty);
       expect(await repository.loadAll(), isEmpty);
+    });
+  });
+
+  group('turned off while working', () {
+    test('a read that ends after QaLens was turned off does nothing', () async {
+      final slow = _SlowLoadRepository();
+      repository = slow;
+      final c = controller();
+
+      final loading = c.load();
+      c.dispose();
+      slow.gate.complete();
+
+      await expectLater(loading, completes);
+    });
+
+    test('a save that ends after QaLens was turned off does not throw', () async {
+      final slow = _SlowRepository()..gate = Completer();
+      repository = slow;
+      final c = controller();
+
+      final saving = c.save(await c.draft());
+      c.dispose();
+      slow.gate!.complete();
+
+      await expectLater(saving, completes);
     });
   });
 

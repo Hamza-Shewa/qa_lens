@@ -49,6 +49,9 @@ class DemoApi {
           ..._ads.firstWhere((ad) => '${ad['id']}' == id, orElse: () => _ads.first),
           'description': 'Well kept, one owner. Price is negotiable and includes delivery to any city.',
           'seller': {'name': 'Abdullah', 'phone': '+966 5• ••• ••12'},
+          // Another bug to find: a 200 whose body says the backend failed.
+          'type': id == '8812' ? 3 : 1,
+          if (id == '8812') 'messages': ['Seller service timed out'],
         },
       ),
       // The bug to find: the view counter is down.

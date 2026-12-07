@@ -106,7 +106,7 @@ final rejected = CapturedCall(
   startedAt: DateTime(2026, 12, 4, 14, 38),
   duration: const Duration(milliseconds: 90),
   statusCode: 200,
-  verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>'),
+  verdicts: [const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'Limit <b>reached</b>')],
 );
 
 final rejectedEntry = ReportEntry(
@@ -127,7 +127,7 @@ CapturedCall judged(int id, int status, QaOutcome outcome, String reason) => Cap
   startedAt: DateTime(2026, 12, 4, 14, 38),
   duration: const Duration(milliseconds: 90),
   statusCode: status,
-  verdict: CallVerdict(outcome: outcome, reason: reason),
+  verdicts: [CallVerdict(outcome: outcome, reason: reason)],
 );
 
 ReportEntry entryWith(List<CapturedCall> calls) => ReportEntry(
@@ -151,7 +151,7 @@ void main() {
     expect(text, contains('1 failed (type = 2)'));
   });
 
-  test('a rule\'s verdict is a chip in the calls table, unless it says success', () async {
+  test('every rule\'s verdict is a chip in the calls table, with what it means', () async {
     final text = await textOf(english(), [
       entryWith([
         judged(1, 500, QaOutcome.error, 'type = 2'),
@@ -163,7 +163,11 @@ void main() {
     // In the table, and again under the failed call.
     expect(RegExp('type = 2').allMatches(text), hasLength(2));
     expect(RegExp('type = 4').allMatches(text), hasLength(1));
-    expect(text, isNot(contains('type = 1')));
+    expect(RegExp('type = 1').allMatches(text), hasLength(1));
+    expect(text, contains('type = 2 · Error'));
+    expect(text, contains('type = 4 · Warning'));
+    expect(text, contains('type = 1 · Success'));
+    expect(text, contains('Backend issue'));
   });
 
   test('a rule\'s chip is filled with the colour of what it says', () async {
@@ -205,7 +209,9 @@ void main() {
     ]);
 
     expect(text, contains('Response says'));
-    expect(RegExp('type = 1').allMatches(text), hasLength(1), reason: 'not in the table: it says success');
+    // In the table and under the failed call.
+    expect(RegExp('type = 1 · Success').allMatches(text), hasLength(2));
+    expect(text, contains('App issue'));
     expect(text, contains('1 failed (404)'));
   });
 
@@ -608,7 +614,7 @@ void main() {
 
       expect(
         text,
-        contains('Failed call: POST /api/ads/8812 → 500 Request body'),
+        contains('Failed call: POST /api/ads/8812 → 500 Backend issue Request body'),
         reason: 'the heading stays with its body',
       );
       expect(text, matches(RegExp(r'truncated \(\d+ more lines\)')));

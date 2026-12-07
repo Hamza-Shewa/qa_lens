@@ -98,11 +98,18 @@ class ReportService {
     for (var i = 0; i < total; i++) {
       final capture = captures[i];
       final png = capture.hasScreenshot ? await controller.screenshotOf(capture.id) : null;
-      entries.add(switch ((format, png)) {
-        (_, null) => ReportEntry(capture),
-        (ReportFormat.pdf, final png?) => ReportEntry(capture, await _preparePdf(png)),
-        (ReportFormat.html, final png?) => ReportEntry(capture, null, await _prepareHtml(png)),
-      });
+      try {
+        entries.add(switch ((format, png)) {
+          (_, null) => ReportEntry(capture),
+          (ReportFormat.pdf, final png?) => ReportEntry(capture, await _preparePdf(png)),
+          (ReportFormat.html, final png?) => ReportEntry(capture, null, await _prepareHtml(png)),
+        });
+      } on Object catch (error, stack) {
+        // One damaged screenshot must not cost the whole report: that
+        // capture shows the "no screenshot" placeholder.
+        TidyLog.w('Left out an unreadable screenshot', tag: 'qa_lens', error: error, stackTrace: stack);
+        entries.add(ReportEntry(capture));
+      }
       onProgress?.call(i + 1, total);
     }
     final info = await _info(captures);

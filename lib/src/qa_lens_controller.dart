@@ -133,6 +133,21 @@ class QaLensController extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// A read or write started before QaLens was turned off may end after it,
+  /// when there is no one left to tell.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   final RouteSnapshot Function() _route;
   final CallLog? _calls;
   final ErrorCollector? _errors;
@@ -216,8 +231,10 @@ class QaLensController extends ChangeNotifier {
   Future<CaptureDraft> draft() async {
     final createdAt = _clock();
     final snapshot = _route();
-    final current = snapshot.current;
-    final records = current == null ? const <CallRecord>[] : _calls?.callsOn(current) ?? const <CallRecord>[];
+    // With a dialog open, the page under it is on screen too: its calls and
+    // errors are often what the dialog is about.
+    final onScreen = snapshot.shown;
+    final records = [for (final route in onScreen) ...?_calls?.callsOn(route)]..sort((a, b) => a.id.compareTo(b.id));
     final shown = config.captureImageRequests ? records : records.where((r) => !r.isImage).toList();
     final redactor = config.redact ? const Redactor() : Redactor.none;
     final calls = markDuplicates([
@@ -241,14 +258,13 @@ class QaLensController extends ChangeNotifier {
       calls: calls,
       hiddenImageCalls: records.length - shown.length,
       layoutIssues: [
-        for (final issue
-            in current == null ? const <LayoutIssue>[] : _errors?.layoutIssuesOn(current) ?? const <LayoutIssue>[])
-          _maskLayoutIssue(issue, redactor),
+        for (final route in onScreen)
+          for (final issue in _errors?.layoutIssuesOn(route) ?? const <LayoutIssue>[])
+            _maskLayoutIssue(issue, redactor),
       ],
       errors: [
-        for (final error
-            in current == null ? const <CapturedError>[] : _errors?.errorsOn(current) ?? const <CapturedError>[])
-          _maskError(error, redactor),
+        for (final route in onScreen)
+          for (final error in _errors?.errorsOn(route) ?? const <CapturedError>[]) _maskError(error, redactor),
       ],
       screenshotPng: screenshot,
     );
@@ -327,7 +343,10 @@ class QaLensController extends ChangeNotifier {
     if (!enabled) return;
     return _inTurn(() async {
       // An edit saved just before may have changed it: Undo brings back that.
-      final latest = _captures.where((c) => c.id == capture.id).firstOrNull ?? capture;
+      final latest = _captures.where((c) => c.id == capture.id).firstOrNull;
+      // Already deleted (a double tap): its files are gone, and reading them
+      // would replace what Undo brings back with a copy without screenshot.
+      if (latest == null) return;
       final png = latest.hasScreenshot ? await _repository.screenshot(latest.id) : null;
       await _repository.delete(latest.id);
       _lastDeleted = (capture: latest, png: png);
@@ -342,8 +361,9 @@ class QaLensController extends ChangeNotifier {
   Future<void> undoDelete() => _inTurn(() async {
     final deleted = _lastDeleted;
     if (deleted == null) return;
-    _lastDeleted = null;
     await _repository.save(deleted.capture, screenshotPng: deleted.png);
+    // Only once saved: after a failed save, Undo can be tried again.
+    _lastDeleted = null;
     _captures = [..._captures, deleted.capture]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     notifyListeners();
   });

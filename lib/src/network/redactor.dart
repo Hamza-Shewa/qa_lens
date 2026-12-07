@@ -298,13 +298,15 @@ class Redactor {
   /// or the end of the text.
   String redactText(String text, [MaskCounter? counter]) {
     if (!enabled) return text;
-    return _redactJsonText(text, counter)
+    return _maskXmlBlocks(_redactJsonText(text, counter), counter)
         .replaceAllMapped(_formPair, (m) {
           if (!isSensitiveKey(m[2]!) && !_isCodeKey(m[2]!)) return m[0]!;
           return '${m[1]}${m[2]}=${_count(counter)}';
         })
         .replaceAllMapped(_xmlElement, (m) {
           final value = m[3]!.trim();
+          // Already masked whole by [_maskXmlBlocks].
+          if (value == mask) return m[0]!;
           if (value.isEmpty || !(isSensitiveKey(m[1]!) || (_isCodeKey(m[1]!) && _otpShape.hasMatch(value)))) {
             return m[0]!;
           }
@@ -312,8 +314,46 @@ class Redactor {
         });
   }
 
+  /// An XML element with a secret's name whose value is not plain text
+  /// (CDATA, or elements of its own) is masked whole, up to its closing tag.
+  /// Plain values are left to [_xmlElement]. Only opening tags with a
+  /// secret's name are followed to their end, so a large HTML body with many
+  /// unclosed tags stays quick.
+  String _maskXmlBlocks(String text, MaskCounter? counter) {
+    if (!text.contains('<')) return text;
+    StringBuffer? out;
+    var from = 0;
+    for (final open in _xmlOpenTag.allMatches(text)) {
+      if (open.start < from) continue;
+      final name = open[1]!;
+      if (!isSensitiveKey(name)) continue;
+      final close = _closingTag(text, name, open.end);
+      if (close < 0) continue;
+      if (!text.substring(open.end, close).contains('<')) continue;
+      (out ??= StringBuffer())
+        ..write(text.substring(from, open.end))
+        ..write(_count(counter));
+      from = close;
+    }
+    if (out == null) return text;
+    return (out..write(text.substring(from))).toString();
+  }
+
+  /// Where `</name>` starts after [start], or -1.
+  static int _closingTag(String text, String name, int start) {
+    final tag = '</$name';
+    for (var at = text.indexOf(tag, start); at >= 0; at = text.indexOf(tag, at + 1)) {
+      final next = at + tag.length;
+      if (next < text.length && (text[next] == '>' || text[next].trim().isEmpty)) return at;
+    }
+    return -1;
+  }
+
   static final _otpShape = RegExp(r'^(?=[A-Za-z]*[0-9])[A-Za-z0-9]{4,10}$');
-  static final _formPair = RegExp(r'(^|&)([^=&\s]+)=[^&\s]*');
+  // After the start of a line, an `&` or a space, so a pair inside an error
+  // message or on a later line of a body is found too.
+  static final _formPair = RegExp(r'(^|[&\s])([^=&\s]+)=[^&\s]*', multiLine: true);
+  static final _xmlOpenTag = RegExp(r'<([A-Za-z_][\w.:-]*)(\s[^<>]*)?>');
   static final _loosePair = RegExp(r'([?&#;])([^=&#;\s]+)=([^&#;\s]*)');
   static final _xmlElement = RegExp(r'<([A-Za-z_][\w.:-]*)(\s[^<>]*)?>([^<]*)');
   static final _urlInText = RegExp(r'''[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>`]+''');

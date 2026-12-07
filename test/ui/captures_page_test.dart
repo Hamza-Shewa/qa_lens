@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,24 @@ final t0 = DateTime(2026, 12, 4, 14, 38, 12);
 class _UnreadableRepository extends MemoryCaptureRepository {
   @override
   Future<List<Capture>> loadAll() => Future.error(const FileSystemException('Permission denied'));
+}
+
+/// Storage that refuses writes while [failing] is set, like a full disk.
+class _BrokenRepository extends MemoryCaptureRepository {
+  bool failing = false;
+
+  Future<void> _check() =>
+      failing ? Future.error(const FileSystemException('No space left on device')) : Future.value();
+
+  @override
+  Future<void> delete(String captureId) => _check().then((_) => super.delete(captureId));
+
+  @override
+  Future<void> clear() => _check().then((_) => super.clear());
+
+  @override
+  Future<void> save(Capture capture, {Uint8List? screenshotPng}) =>
+      _check().then((_) => super.save(capture, screenshotPng: screenshotPng));
 }
 
 CapturedCall call(
@@ -62,9 +81,14 @@ CaptureDraft draft(
 void main() {
   late QaLensController controller;
 
-  Future<void> pumpPage(WidgetTester tester, {Locale locale = const Locale('en'), bool redact = true}) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    Locale locale = const Locale('en'),
+    bool redact = true,
+    MemoryCaptureRepository? repository,
+  }) async {
     controller = QaLensController(
-      repository: MemoryCaptureRepository(),
+      repository: repository ?? MemoryCaptureRepository(),
       config: QaLensConfig(redact: redact),
       route: () => RouteSnapshot.empty,
     );
@@ -184,6 +208,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('/login'), findsOneWidget);
     expect(controller.captures, hasLength(2));
+  });
+
+  group('when storage refuses to write', () {
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a swipe whose delete fails puts the card back and says so', (tester) async {
+      final disk = _BrokenRepository();
+      await pumpPage(tester, repository: disk);
+      await seed(tester);
+
+      disk.failing = true;
+      await tester.drag(find.text('/login'), const Offset(-600, 0));
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('/login'), findsOneWidget);
+      expect(controller.captures, hasLength(2));
+      expect(find.text('Could not delete. Try again.'), findsOneWidget);
+      expect(find.text('Capture deleted'), findsNothing);
+    });
+
+    testWidgets('Clear all that fails says so', (tester) async {
+      final disk = _BrokenRepository();
+      await pumpPage(tester, repository: disk);
+      await seed(tester);
+
+      disk.failing = true;
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Could not delete. Try again.'), findsOneWidget);
+      expect(controller.captures, hasLength(2));
+    });
+
+    testWidgets('an Undo that fails says so, and Undo stays possible', (tester) async {
+      final disk = _BrokenRepository();
+      await pumpPage(tester, repository: disk, locale: const Locale('ar'));
+      await seed(tester);
+
+      await tester.drag(find.text('/login'), const Offset(600, 0));
+      await settle(tester);
+      expect(find.text('حُذفت اللقطة'), findsOneWidget);
+
+      disk.failing = true;
+      await tester.tap(find.text('تراجع'));
+      await settle(tester);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('تعذّرت استعادة اللقطة.'), findsOneWidget);
+      disk.failing = false;
+      await tester.runAsync(controller.undoDelete);
+      expect(controller.captures, hasLength(2));
+    });
   });
 
   group('the bin button on each card', () {

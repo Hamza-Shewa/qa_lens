@@ -59,8 +59,9 @@ For backends that answer 200 and put the result in the body:
 QaLens(
   responseRules: const [
     QaResponseRule(
+      name: 'Backend',
       field: 'type',
-      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.info},
+      values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
       otherwise: QaOutcome.error,
       message: 'messages',
     ),
@@ -69,9 +70,11 @@ QaLens(
 )
 ```
 
-- `error` counts as failed everywhere, with the field's value and the server's message. `warning` (amber) and `info` (blue) don't count as failed. Reports show the result as a chip (`type = 2`); `success` adds none.
+- Outcomes, least to most severe: `success`, `info` (blue), `warning` (amber), `error` and `serverError` (red). `error` and `serverError` count as failed everywhere, with the field's value and the server's message.
+- Every rule that finds its field adds a chip to the call, in the app and in both reports: its `name`, or else the field and value (`type = 3`), and what it means (`Backend · Server error`). Several rules on one call each get a chip; the most severe decides the call's colour and whether it failed.
+- Each failed call also gets a cause chip: **Backend issue** for a 5xx or `serverError`, **App issue** for a 4xx or `error`, **Network issue** when no response came (or a 408). The status code speaks first, so a 404 stays an app issue whatever the body says.
 - `field` and `message` are dotted JSON paths: `meta.status`, `errors.0.code`.
-- The first rule with an opinion wins. No field, or a body that isn't JSON, falls back to the status code.
+- No field, or a body that isn't JSON, falls back to the status code.
 - A rule never clears an HTTP 4xx, 5xx or network error.
 - A body cut short by `maxBodyBytes` can't be read.
 - Same shape as `http_rules` in `tidy_log.yaml`, but qa_lens doesn't read that file.

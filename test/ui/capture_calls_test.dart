@@ -105,7 +105,7 @@ void main() {
       startedAt: DateTime(2026, 12, 7, 10),
       duration: const Duration(milliseconds: 90),
       statusCode: 200,
-      verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'الرصيد غير كاف'),
+      verdicts: [const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'الرصيد غير كاف')],
     );
     await pumpSheet(tester, draft(calls: [call(1, '/api/ads'), rejected]));
     expect(find.text('1 failed'), findsOneWidget);
@@ -116,10 +116,14 @@ void main() {
     expect(find.text('200'), findsOneWidget);
     expect(find.text('200 OK'), findsOneWidget);
     expect(tester.widget<Text>(find.text('الرصيد غير كاف')).textDirection, TextDirection.rtl);
+    // The watcher's chip, and who is to blame.
+    expect(find.text('\u2068type = 2\u2069 · Error'), findsOneWidget);
+    expect(find.text('App issue'), findsOneWidget);
 
     await tapAndSettle(tester, find.text('/api/transfer'));
     expect(find.text('Response says'), findsOneWidget);
-    expect(find.text('type = 2'), findsOneWidget);
+    expect(find.text('type = 2 · Error'), findsOneWidget);
+    expect(find.text('Cause'), findsOneWidget);
     // The expanded request shows the message in its own direction too.
     expect(tester.widgetList<Text>(find.text('الرصيد غير كاف')).map((t) => t.textDirection), [
       TextDirection.rtl,
@@ -146,6 +150,66 @@ void main() {
     return boxes.first.toRect();
   }
 
+  CapturedCall watched({int status = 200}) => CapturedCall(
+    id: 4,
+    method: 'GET',
+    uri: Uri.parse('https://qa.example.com/api/balance'),
+    startedAt: DateTime(2026, 12, 7, 10),
+    duration: const Duration(milliseconds: 90),
+    statusCode: status,
+    verdicts: const [
+      CallVerdict(outcome: QaOutcome.success, reason: 'meta.ok = true', name: 'Envelope'),
+      CallVerdict(outcome: QaOutcome.serverError, reason: 'type = 3', message: 'Internal failure'),
+    ],
+  );
+
+  testWidgets('every watcher has its own chip, and a server error is a backend issue', (tester) async {
+    await pumpSheet(tester, draft(calls: [watched()]));
+    expect(find.text('1 failed'), findsOneWidget);
+    await tapAndSettle(tester, find.text('1 HTTP call'));
+
+    // A named watcher shows its name; one without shows its field.
+    expect(find.text('\u2068Envelope\u2069 · Success'), findsOneWidget);
+    expect(find.text('\u2068type = 3\u2069 · Server error'), findsOneWidget);
+    expect(find.text('Backend issue'), findsOneWidget);
+    expect(find.text('Internal failure'), findsOneWidget);
+    // The server error decides the status chip: red, not "200 OK".
+    expect(find.text('200'), findsOneWidget);
+
+    await tapAndSettle(tester, find.text('/api/balance'));
+    expect(find.text('Envelope'), findsOneWidget);
+    expect(find.text('meta.ok = true · Success'), findsOneWidget);
+    expect(find.text('type = 3 · Server error'), findsOneWidget);
+  });
+
+  testWidgets('a call that did not fail has watcher chips but no issue chip', (tester) async {
+    final fine = CapturedCall(
+      id: 5,
+      method: 'GET',
+      uri: Uri.parse('https://qa.example.com/api/ok'),
+      startedAt: DateTime(2026, 12, 7, 10),
+      statusCode: 200,
+      verdicts: const [CallVerdict(outcome: QaOutcome.warning, reason: 'type = 4')],
+    );
+    await pumpSheet(tester, draft(calls: [fine]));
+    await tapAndSettle(tester, find.text('1 HTTP call'));
+
+    expect(find.text('\u2068type = 4\u2069 · Warning'), findsOneWidget);
+    expect(find.textContaining('issue'), findsNothing);
+  });
+
+  testWidgets('in Arabic the watcher and issue chips are in Arabic, the field left to right', (tester) async {
+    await pumpSheet(tester, draft(calls: [watched()]), locale: 'ar');
+    await tapAndSettle(tester, find.text(const QaStringsAr().httpCalls(1)));
+
+    expect(find.text('\u2068type = 3\u2069 · خطأ في الخادم'), findsOneWidget);
+    expect(find.text('مشكلة في الخادم'), findsOneWidget);
+    final chip = find.text('\u2068type = 3\u2069 · خطأ في الخادم');
+    expect(Directionality.of(tester.element(chip)), TextDirection.rtl);
+    // The isolated field keeps its own order: "type" left of "3".
+    expect(drawn(tester, chip, 'type').left, lessThan(drawn(tester, chip, '3').left));
+  });
+
   testWidgets('in Arabic a duration still reads number first', (tester) async {
     await pumpSheet(tester, draft(calls: [calls.first]), locale: 'ar');
     await tapAndSettle(tester, find.text(const QaStringsAr().httpCalls(1)));
@@ -154,14 +218,14 @@ void main() {
     expect(drawn(tester, duration, '120').left, lessThan(drawn(tester, duration, 'ms').left));
   });
 
-  testWidgets('an English server message starts beside its icon on an Arabic screen', (tester) async {
+  testWidgets('an English server message starts on the screen\'s side of an Arabic screen', (tester) async {
     final rejected = CapturedCall(
       id: 3,
       method: 'POST',
       uri: Uri.parse('https://qa.example.com/api/transfer'),
       startedAt: DateTime(2026, 12, 7, 10),
       statusCode: 200,
-      verdict: const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'No funds'),
+      verdicts: [const CallVerdict(outcome: QaOutcome.error, reason: 'type = 2', message: 'No funds')],
     );
     await pumpSheet(tester, draft(calls: [rejected]), locale: 'ar');
     await tapAndSettle(tester, find.text(const QaStringsAr().httpCalls(1)));
