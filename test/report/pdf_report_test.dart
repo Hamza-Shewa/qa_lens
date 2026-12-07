@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -550,5 +551,26 @@ void main() {
       expect(runesIn(doc, 'Arabic-SemiBold'), isNotEmpty, reason: 'the Arabic title and headings are bold');
       expect(runesIn(doc, 'Arabic-Regular'), isNotEmpty);
     });
+  });
+
+  test('an Arabic report has a glyph for every character it draws, durations included', () async {
+    final missing = <String>[];
+    await runZoned(
+      () async {
+        final report = PdfReport(
+          strings: const QaStringsAr(),
+          fonts: fonts,
+          shrink: (png, _) async => png,
+          compress: false,
+        );
+        await (await report.document(info, entries())).save();
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) =>
+            line.startsWith('Unable to find a font') ? missing.add(line) : parent.print(zone, line),
+      ),
+    );
+
+    expect(missing, isEmpty, reason: 'pdf draws a crossed box for each of these');
   });
 }

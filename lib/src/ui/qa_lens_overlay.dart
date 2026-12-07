@@ -204,13 +204,14 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
         review = await _push(captureSheetRoute(context, draft, saved: saved, initial: review));
         if (review == null) return;
         try {
-          await widget.controller.update(
+          final updated = await widget.controller.update(
             capture,
             note: review.note,
             blocker: review.blocker,
             screenshotPng: review.markup?.png,
           );
-          if (mounted) _showToast((s) => s.changesSaved);
+          // Null: the capture was deleted meanwhile, and stays deleted.
+          if (updated != null && mounted) _showToast((s) => s.changesSaved);
           return;
         } on Object catch (error, stack) {
           TidyLog.e('Could not save the changes', tag: 'qa_lens', error: error, stackTrace: stack);

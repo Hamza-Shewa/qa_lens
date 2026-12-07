@@ -104,6 +104,21 @@ void main() {
     expect(await flaky.loadAll(), isEmpty);
   });
 
+  test('a save that fails half way changes neither the capture nor its screenshot', () async {
+    await repo.save(capture('a', DateTime.utc(2026), note: 'old'), screenshotPng: Uint8List.fromList([1]));
+    // The JSON cannot be written: its temp file's name is taken by a folder.
+    Directory('${dir.path}${Platform.pathSeparator}a.json.tmp').createSync();
+
+    await expectLater(
+      repo.save(capture('a', DateTime.utc(2026), note: 'new'), screenshotPng: Uint8List.fromList([2])),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    expect(await repo.screenshot('a'), [1]);
+    expect((await repo.loadAll()).single.note, 'old');
+    expect(dir.listSync().whereType<File>().where((f) => f.path.endsWith('.tmp')), isEmpty);
+  });
+
   test('no temp files are left behind after a save', () async {
     await repo.save(capture('a', DateTime.utc(2026)), screenshotPng: Uint8List(3));
     expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);

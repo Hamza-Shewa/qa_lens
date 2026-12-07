@@ -716,10 +716,6 @@ class QaStringsEn extends QaStrings {
 class QaStringsAr extends QaStrings {
   const QaStringsAr();
 
-  /// Isolated left to right, or right-to-left text shows `ms 312`.
-  @override
-  String durationText(Duration d) => '\u2066${super.durationText(d)}\u2069';
-
   @override
   List<String> get months => const [
     'يناير',

@@ -360,7 +360,9 @@ class _CallTileState extends State<CallTile> {
                               const SizedBox(width: 8),
                               Text(call.method, style: mono.copyWith(fontSize: 13, fontWeight: FontWeight.w500)),
                               const Spacer(),
-                              if (call.duration case final d?) Text(strings.durationText(d), style: text.labelSmall),
+                              if (call.duration case final d?)
+                                // Left to right, or an Arabic screen shows `ms 312`.
+                                Text(strings.durationText(d), textDirection: TextDirection.ltr, style: text.labelSmall),
                             ],
                           ),
                           const SizedBox(height: 4),
