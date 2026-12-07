@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.0
 
 - **Generate report** now asks who the report is from and to first: a name and a department for each (from Ramzi in QA to Younes in Backend). Both reports show them, the PDF on its cover and the HTML in its header, and the PDF's author is the From name. The last answer is kept on the device and filled in next time; a **Try again** after a failure does not ask again.
 - `reportDepartments` sets the departments on offer; the default is UAT, QA, Backend, FrontEnd.
