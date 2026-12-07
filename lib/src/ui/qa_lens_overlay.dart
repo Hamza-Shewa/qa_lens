@@ -302,12 +302,24 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
                       blocking: _panelOpen,
                       child: IgnorePointer(
                         ignoring: !_panelOpen,
-                        child: ScaffoldMessenger(
-                          child: HeroControllerScope.none(
-                            child: Navigator(
-                              key: _panel,
-                              observers: [_observer],
-                              onGenerateInitialRoutes: (_, _) => [_EmptyRoute()],
+                        // Beside the app, not inside its WidgetsApp, so the
+                        // keyboard shortcuts text fields rely on come from
+                        // here. Without them, Android keyboards could not
+                        // delete English: they send backspace as a key event.
+                        child: Shortcuts(
+                          shortcuts: WidgetsApp.defaultShortcuts,
+                          child: DefaultTextEditingShortcuts(
+                            child: Actions(
+                              actions: WidgetsApp.defaultActions,
+                              child: ScaffoldMessenger(
+                                child: HeroControllerScope.none(
+                                  child: Navigator(
+                                    key: _panel,
+                                    observers: [_observer],
+                                    onGenerateInitialRoutes: (_, _) => [_EmptyRoute()],
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
