@@ -25,6 +25,15 @@ Future<void> main() async {
   runApp(
     QaLens(
       enabled: flavor == 'qa',
+      // The demo API answers 200 and puts the real result in `type`.
+      responseRules: const [
+        QaResponseRule(
+          name: 'Result',
+          field: 'type',
+          values: {1: QaOutcome.success, 2: QaOutcome.error, 3: QaOutcome.serverError},
+          message: 'messages',
+        ),
+      ],
       child: DemoApp(api: api),
     ),
   );

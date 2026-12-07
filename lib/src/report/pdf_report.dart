@@ -435,7 +435,8 @@ class PdfReport {
           crossAxisAlignment: pw.WrapCrossAlignment.center,
           children: [
             _mono(_cut(_pathOf(call.uri), 64), 8.5),
-            if (call.verdict case final verdict? when verdict.outcome != QaOutcome.success) _ruleChip(verdict),
+            if (call.issue case final issue?) _issueChip(issue),
+            for (final verdict in call.verdicts) _ruleChip(verdict),
             if (call.possibleDuplicate) _tag(strings.possibleDuplicateRun(call.duplicateRun)),
           ],
         ),
@@ -471,7 +472,8 @@ class PdfReport {
                 ),
                 style: _style(11.5, bold: true, color: _colors.status5xx),
               ),
-              if (call.verdict case final verdict?) ...[
+              if (call.issue case final issue?) ...[pw.SizedBox(height: 4), _issueChip(issue, size: 8.5)],
+              for (final verdict in call.verdicts) ...[
                 pw.SizedBox(height: 4),
                 // Coloured by what the rule said: a rule's "success" on a 404
                 // is not why the call failed.
@@ -685,24 +687,52 @@ class PdfReport {
     child: pw.Text(strings.blockerFlag, style: _style(8, bold: true, color: _colors.onBlocker)),
   );
 
-  /// What a response rule said about a call (`type = 2`), in the colours of
-  /// what it means.
+  /// What a response rule said about a call: its name, or `type = 2`, and
+  /// what that means, in the colours of what it means.
   pw.Widget _ruleChip(CallVerdict verdict, {double size = 7.5}) {
     final tone = _colors.status(switch (verdict.outcome) {
       QaOutcome.success => 200,
       QaOutcome.info => 300,
       QaOutcome.warning => 400,
-      QaOutcome.error => 500,
+      QaOutcome.error || QaOutcome.serverError => 500,
     });
-    return pw.Container(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-      decoration: pw.BoxDecoration(
-        color: _pdf(tone.tint),
-        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
-      ),
-      child: _mono(_cut(verdict.reason, 40), size, color: tone.text, medium: true),
+    return _chipBox(
+      '${_cut(verdict.label, 40)} · ${strings.outcomeWord(verdict.outcome)}',
+      size: size,
+      text: tone.text,
+      tint: tone.tint,
     );
   }
+
+  /// Which side most likely caused a failed call, outlined so it does not
+  /// read as one more status.
+  pw.Widget _issueChip(QaIssueOrigin issue, {double size = 7.5}) => _chipBox(
+    strings.issueOrigin(issue),
+    size: size,
+    text: _colors.status5xx,
+    tint: _colors.status5xxTint,
+    outlined: true,
+  );
+
+  pw.Widget _chipBox(
+    String label, {
+    required double size,
+    required ui.Color text,
+    required ui.Color tint,
+    bool outlined = false,
+  }) => pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+    decoration: pw.BoxDecoration(
+      color: _pdf(tint),
+      border: outlined ? pw.Border.all(color: _pdf(text), width: 0.6) : null,
+      borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
+    ),
+    child: _lines(
+      label,
+      style: _style(size, bold: true, color: text),
+      arabic: _style(size, bold: true, color: text, arabicFirst: true),
+    ),
+  );
 
   pw.Widget _tag(String text) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),

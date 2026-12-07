@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 
+import '../../domain/capture.dart' show QaIssueOrigin, QaOutcome;
+
 /// Every word qa_lens shows, in English and Arabic (design MASTER §5).
 ///
 /// The language follows the device locale: Arabic for `ar`, English for
@@ -157,6 +159,13 @@ abstract class QaStrings {
   String get responseRule;
   String get url;
   String get status;
+
+  /// What a response rule's outcome means, for a chip or a screen reader.
+  String outcomeWord(QaOutcome outcome);
+
+  /// Which side most likely caused a failed call.
+  String issueOrigin(QaIssueOrigin origin);
+  String get issue;
   String get started;
   String get duration;
   String get pending;
@@ -474,6 +483,22 @@ class QaStringsEn extends QaStrings {
   String get status => 'Status';
   @override
   String get started => 'Started';
+  @override
+  String outcomeWord(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => 'Success',
+    QaOutcome.info => 'Info',
+    QaOutcome.warning => 'Warning',
+    QaOutcome.error => 'Error',
+    QaOutcome.serverError => 'Server error',
+  };
+  @override
+  String issueOrigin(QaIssueOrigin origin) => switch (origin) {
+    QaIssueOrigin.app => 'App issue',
+    QaIssueOrigin.backend => 'Backend issue',
+    QaIssueOrigin.network => 'Network issue',
+  };
+  @override
+  String get issue => 'Cause';
   @override
   String get duration => 'Duration';
   @override
@@ -920,6 +945,22 @@ class QaStringsAr extends QaStrings {
   String get duration => 'المدة';
   @override
   String get pending => 'قيد التنفيذ';
+  @override
+  String outcomeWord(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => 'نجاح',
+    QaOutcome.info => 'معلومة',
+    QaOutcome.warning => 'تحذير',
+    QaOutcome.error => 'خطأ',
+    QaOutcome.serverError => 'خطأ في الخادم',
+  };
+  @override
+  String issueOrigin(QaIssueOrigin origin) => switch (origin) {
+    QaIssueOrigin.app => 'مشكلة في التطبيق',
+    QaIssueOrigin.backend => 'مشكلة في الخادم',
+    QaIssueOrigin.network => 'مشكلة في الشبكة',
+  };
+  @override
+  String get issue => 'السبب';
   @override
   String get networkError => 'خطأ في الشبكة';
   @override

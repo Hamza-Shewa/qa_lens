@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/capture.dart';
+import '../l10n/qa_strings.dart';
 import '../theme/qa_colors.dart';
 
 /// A small status label: text and an optional icon on a tint, radius 6.
@@ -60,6 +62,66 @@ class QaChip extends StatelessWidget {
           Flexible(child: Text(label, style: style)),
         ],
       ),
+    );
+  }
+}
+
+/// One response rule's verdict on a call: the rule's name (or `type = 3`)
+/// and what it means, in the outcome's colour with its own icon.
+class WatcherChip extends StatelessWidget {
+  const WatcherChip({super.key, required this.verdict});
+
+  final CallVerdict verdict;
+
+  static IconData iconFor(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => Icons.check_circle_outline,
+    QaOutcome.info => Icons.info_outline,
+    QaOutcome.warning => Icons.warning_amber_rounded,
+    QaOutcome.error => Icons.error_outline,
+    QaOutcome.serverError => Icons.dns_outlined,
+  };
+
+  /// The status whose colour an outcome takes.
+  static int toneOf(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => 200,
+    QaOutcome.info => 300,
+    QaOutcome.warning => 400,
+    QaOutcome.error || QaOutcome.serverError => 500,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = QaColors.of(context).status(toneOf(verdict.outcome));
+    final word = QaStrings.of(context).outcomeWord(verdict.outcome);
+    return QaChip(
+      // The rule's own text (a field name, `type = 3`) runs left to right.
+      label: '\u2068${verdict.label}\u2069 · $word',
+      color: tone.text,
+      tint: tone.tint,
+      icon: iconFor(verdict.outcome),
+    );
+  }
+}
+
+/// Which side most likely caused a failed call: app, backend or network.
+class IssueChip extends StatelessWidget {
+  const IssueChip({super.key, required this.origin});
+
+  final QaIssueOrigin origin;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = QaColors.of(context);
+    return QaChip(
+      label: QaStrings.of(context).issueOrigin(origin),
+      color: c.status5xx,
+      tint: c.status5xxTint,
+      outlined: true,
+      icon: switch (origin) {
+        QaIssueOrigin.app => Icons.smartphone,
+        QaIssueOrigin.backend => Icons.dns_outlined,
+        QaIssueOrigin.network => Icons.wifi_off,
+      },
     );
   }
 }

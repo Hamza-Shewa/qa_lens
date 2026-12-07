@@ -141,7 +141,7 @@ class CallRecord {
       requestBodyTruncated: requestBody.truncated,
       responseHeaders: redactor.redactHeaders(responseHeaders, masked),
       responseBody: shownBody,
-      verdict: judgeResponse(rules, body: received, shown: shownBody),
+      verdicts: judgeResponse(rules, body: received, shown: shownBody),
       responseBodyTruncated: responseBody.truncated,
       error: _maskError(redactor, shownUri),
       masked: masked.count,

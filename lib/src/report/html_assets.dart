@@ -84,6 +84,7 @@ table.toc{width:100%;border-collapse:collapse;background:var(--card);border:1px 
 .c-blk{background:var(--blocker-fill);color:var(--on-blocker)}
 .c-2{background:var(--s2t);color:var(--s2)}.c-3{background:var(--s3t);color:var(--s3)}
 .c-4{background:var(--s4t);color:var(--s4)}.c-5{background:var(--s5t);color:var(--s5)}
+.chip.issue{box-shadow:inset 0 0 0 1px currentColor}
 /* capture */
 section.capture{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);margin:24px 0;padding:24px;scroll-margin-top:84px}
 .cap-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
@@ -109,6 +110,8 @@ h4{font-size:16px;margin:28px 0 10px;display:flex;align-items:center;gap:8px}
 .calls-head{background:var(--sunken);color:var(--muted);font-size:12.5px;font-weight:600;min-height:36px}
 .call{border-top:1px solid var(--border)}
 .call-row{width:100%;min-height:48px;border:0;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.call-row .fl{display:flex;flex-wrap:wrap;gap:4px;padding:4px 0}
+.call-row .fl .chip{white-space:normal;height:auto;min-height:24px}
 .call-row:hover{background:var(--sunken)}
 .call-row[aria-expanded=true]{background:var(--sunken)}
 .call.failed .call-row[aria-expanded=true]{background:var(--s5t)}
