@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
+import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
 import '../qa_lens_controller.dart';
@@ -43,10 +45,18 @@ class _CapturesPageState extends State<CapturesPage> {
   Future<Uint8List?> _thumbnail(Capture capture) =>
       _thumbnails[capture] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
 
-  Future<void> _delete(Capture capture) async {
+  /// Whether [capture] was deleted. On failure the tester is told, and a
+  /// swiped card slides back.
+  Future<bool> _delete(Capture capture) async {
     final strings = QaStrings.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    await _controller.delete(capture);
+    try {
+      await _controller.delete(capture);
+    } on Object catch (error, stack) {
+      TidyLog.e('Could not delete the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+      _tell(messenger, strings.deleteFailed);
+      return false;
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -54,10 +64,26 @@ class _CapturesPageState extends State<CapturesPage> {
           content: Text(strings.captureDeleted),
           duration: const Duration(seconds: 5),
           persist: false,
-          action: SnackBarAction(label: strings.undo, onPressed: _controller.undoDelete),
+          action: SnackBarAction(label: strings.undo, onPressed: () => _undo(messenger, strings)),
         ),
       );
+    return true;
   }
+
+  /// The snack bar is gone by the time the save ends, so [messenger] and
+  /// [strings] are taken when Undo is tapped.
+  Future<void> _undo(ScaffoldMessengerState messenger, QaStrings strings) async {
+    try {
+      await _controller.undoDelete();
+    } on Object catch (error, stack) {
+      TidyLog.e('Could not restore the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+      _tell(messenger, strings.undoFailed);
+    }
+  }
+
+  static void _tell(ScaffoldMessengerState messenger, String message) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message), persist: false));
 
   Future<void> _clearAll() async {
     final strings = QaStrings.of(context);
@@ -78,9 +104,16 @@ class _CapturesPageState extends State<CapturesPage> {
         ],
       ),
     );
-    if (confirmed == true) {
-      _thumbnails.clear();
+    if (confirmed != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
       await _controller.clear();
+    } on Object catch (error, stack) {
+      TidyLog.e('Could not delete the captures', tag: 'qa_lens', error: error, stackTrace: stack);
+      _tell(messenger, strings.deleteFailed);
+    } finally {
+      // Some may be gone even when it failed half way.
+      _thumbnails.clear();
     }
   }
 
@@ -229,7 +262,9 @@ class _CaptureCard extends StatelessWidget {
   final Capture capture;
   final Future<Uint8List?> thumbnail;
   final VoidCallback onTap;
-  final VoidCallback onDelete;
+
+  /// Deletes the capture; false when it could not.
+  final Future<bool> Function() onDelete;
 
   String _semantics(QaStrings strings) {
     final failed = capture.failedCalls;
@@ -260,7 +295,8 @@ class _CaptureCard extends StatelessWidget {
     return Dismissible(
       key: ValueKey('dismiss-${capture.id}'),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => onDelete(),
+      // Deleted before the card leaves: a failed delete slides it back.
+      confirmDismiss: (_) => onDelete(),
       background: const SizedBox.shrink(),
       secondaryBackground: Container(
         decoration: BoxDecoration(color: colors.blockerFill, borderRadius: BorderRadius.circular(12)),
@@ -288,7 +324,7 @@ class _CaptureCard extends StatelessWidget {
               label: _semantics(strings),
               // ExcludeSemantics hides the InkWell's own tap, so give it here.
               onTap: onTap,
-              customSemanticsActions: {CustomSemanticsAction(label: strings.delete): onDelete},
+              customSemanticsActions: {CustomSemanticsAction(label: strings.delete): () => unawaited(onDelete())},
               child: ExcludeSemantics(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -376,7 +412,7 @@ class _CaptureCard extends StatelessWidget {
               end: 0,
               child: IconButton(
                 tooltip: strings.deleteCapture,
-                onPressed: onDelete,
+                onPressed: () => unawaited(onDelete()),
                 style: IconButton.styleFrom(foregroundColor: colors.muted, minimumSize: const Size.square(48)),
                 icon: const Icon(Icons.delete_outline),
               ),

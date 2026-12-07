@@ -1,3 +1,17 @@
+## Unreleased
+
+- `QaOutcome.serverError`: a response rule can say the backend broke (`type: 3`, say). The call counts as failed and is always flagged as a backend issue.
+- Every failed call has a cause chip, in the app and in both reports: Backend issue (5xx, `serverError`), App issue (4xx, `error`) or Network issue (no response, 408).
+- Response rules: every rule that finds its field now gives a verdict and its own chip, in the app and in both reports, and the most severe decides the call. Before, only the first rule with an opinion counted. `QaResponseRule.name` sets the chip's text.
+- Breaking: `CapturedCall` takes `verdicts` (a list) instead of `verdict`; `verdict` is now the deciding verdict. Captures saved by 0.1.x still load.
+- Fix: on Android, English typed in the capture note could not be deleted with the keyboard's backspace (Arabic could). The capture sheet now has the text editing shortcuts that an app's `MaterialApp` gives its own fields, so backspace, delete, arrows and select all work.
+- Fix: a capture taken with a dialog, bottom sheet or menu open now also has the calls, layout issues and errors of the page under it. Before, a page's failed call disappeared from the capture once its error dialog showed.
+- Fix: masking missed `password=...` pairs inside error messages and on later lines of a body, and XML secrets in CDATA or nested elements (`<password><![CDATA[...]]></password>`).
+- Fix: tapping the bin twice lost the screenshot that Undo brings back; an Undo whose save failed could not be tried again.
+- Fix: a delete, Clear all or Undo that fails (a full disk, say) now says so; a swiped card slides back instead of vanishing.
+- Fix: one screenshot that cannot be read no longer stops the whole report; that capture shows the "no screenshot" placeholder.
+- Fix: turning QaLens off while captures were still loading or saving no longer throws in debug builds.
+
 ## 0.1.2
 
 - Fix: Arabic PDF reports lost the space after a word ending in ر (and other letters whose tail reaches past their box): "تقريرضمان الجودة" is now "تقرير ضمان الجودة".

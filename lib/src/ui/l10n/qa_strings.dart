@@ -138,6 +138,8 @@ abstract class QaStrings {
   String possibleDuplicates(int n);
   String possibleDuplicateRun(int n);
   String get captureDeleted;
+  String get deleteFailed;
+  String get undoFailed;
   String get undo;
   String get delete;
 
@@ -157,6 +159,13 @@ abstract class QaStrings {
 
   /// What a response rule read in the body.
   String get responseRule;
+
+  /// What a response rule's outcome means, for a chip or a screen reader.
+  String outcomeWord(QaOutcome outcome);
+
+  /// Which side most likely caused a failed call.
+  String issueOrigin(QaIssueOrigin origin);
+  String get issue;
   String get url;
   String get status;
 
@@ -451,6 +460,10 @@ class QaStringsEn extends QaStrings {
   @override
   String get captureDeleted => 'Capture deleted';
   @override
+  String get deleteFailed => 'Could not delete. Try again.';
+  @override
+  String get undoFailed => 'Could not restore the capture.';
+  @override
   String get undo => 'Undo';
   @override
   String get delete => 'Delete';
@@ -477,6 +490,22 @@ class QaStringsEn extends QaStrings {
   String get hideRequest => 'Hide request';
   @override
   String get responseRule => 'Response says';
+  @override
+  String outcomeWord(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => 'Success',
+    QaOutcome.info => 'Info',
+    QaOutcome.warning => 'Warning',
+    QaOutcome.error => 'Error',
+    QaOutcome.serverError => 'Server error',
+  };
+  @override
+  String issueOrigin(QaIssueOrigin origin) => switch (origin) {
+    QaIssueOrigin.app => 'App issue',
+    QaIssueOrigin.backend => 'Backend issue',
+    QaIssueOrigin.network => 'Network issue',
+  };
+  @override
+  String get issue => 'Cause';
   @override
   String get url => 'URL';
   @override
@@ -909,6 +938,10 @@ class QaStringsAr extends QaStrings {
   @override
   String get captureDeleted => 'حُذفت اللقطة';
   @override
+  String get deleteFailed => 'تعذّر الحذف. حاول مرة أخرى.';
+  @override
+  String get undoFailed => 'تعذّرت استعادة اللقطة.';
+  @override
   String get undo => 'تراجع';
   @override
   String get delete => 'حذف';
@@ -935,6 +968,22 @@ class QaStringsAr extends QaStrings {
   String get hideRequest => 'إخفاء الطلب';
   @override
   String get responseRule => 'رد الخادم';
+  @override
+  String outcomeWord(QaOutcome outcome) => switch (outcome) {
+    QaOutcome.success => 'نجاح',
+    QaOutcome.info => 'معلومة',
+    QaOutcome.warning => 'تحذير',
+    QaOutcome.error => 'خطأ',
+    QaOutcome.serverError => 'خطأ في الخادم',
+  };
+  @override
+  String issueOrigin(QaIssueOrigin origin) => switch (origin) {
+    QaIssueOrigin.app => 'مشكلة في التطبيق',
+    QaIssueOrigin.backend => 'مشكلة في الخادم',
+    QaIssueOrigin.network => 'مشكلة في الشبكة',
+  };
+  @override
+  String get issue => 'السبب';
   @override
   String get url => 'الرابط';
   @override

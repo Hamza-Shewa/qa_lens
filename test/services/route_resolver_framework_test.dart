@@ -76,4 +76,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(resolver().resolveNow().info.path, '/login › Dialog');
   });
+
+  testWidgets('under a dialog, the page it covers still counts as on screen', (tester) async {
+    await pumpApp(tester);
+    navKey.currentState!.pushNamed('home');
+    await tester.pumpAndSettle();
+    final page = resolver().resolveNow().current;
+    expect(resolver().resolveNow().shown, [page], reason: 'a page alone');
+
+    final context = navKey.currentContext!;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('hi')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(showModalBottomSheet<void>(context: context, builder: (_) => const Text('sheet')));
+    await tester.pumpAndSettle();
+
+    final snapshot = resolver().resolveNow();
+    expect(snapshot.shown, hasLength(3));
+    // The page, then the dialog, then the sheet on top; not "/login" below.
+    expect(snapshot.shown.first, same(page));
+    expect(snapshot.shown.last, same(snapshot.current));
+    expect(snapshot.shown.skip(1).every((r) => r is PopupRoute), isTrue);
+  });
 }
