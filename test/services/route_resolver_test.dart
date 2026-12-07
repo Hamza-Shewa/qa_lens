@@ -1,13 +1,8 @@
-// Flutter 3.50 deprecates the framework material/cupertino libraries in
-// favour of material_ui/cupertino_ui; the tests keep them because most apps
-// that wrap themselves in QaLens still use them.
-// ignore_for_file: deprecated_member_use
-
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/src/network/call_record.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';
 
