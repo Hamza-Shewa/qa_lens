@@ -13,6 +13,7 @@ First release.
 - Each capture can have an optional note and a Blocker switch. The note is typed and shown in the direction of its first letter.
 - The screen's HTTP calls can be looked through from the capture sheet, before saving.
 - Saved captures can be edited: note, Blocker and screenshot mark-up.
+- Each card in the captures list has a delete button, next to swipe-to-delete, and both offer Undo.
 - `responseRules`: read a call's real result from its response body, for backends that answer 200 to everything. Each rule maps values to a `QaOutcome`, and the reports show what it said as a coloured chip.
 - Screenshot mark-up: draw on a capture's screenshot before saving it (pen, box, arrow, and Hide to cover personal data), with undo. The marked-up image replaces the screenshot in the list and in the reports.
 - Captures are saved on the device and survive restarts.

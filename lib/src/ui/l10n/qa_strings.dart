@@ -138,6 +138,9 @@ abstract class QaStrings {
   String get captureDeleted;
   String get undo;
   String get delete;
+
+  /// Above the list: how to delete a capture, and that it can be undone.
+  String get deleteHint;
   String get secretsVisible;
   String get secretsVisibleDescription;
 
@@ -442,6 +445,8 @@ class QaStringsEn extends QaStrings {
   String get undo => 'Undo';
   @override
   String get delete => 'Delete';
+  @override
+  String get deleteHint => 'Swipe a capture or tap the bin to delete it. You can undo.';
   @override
   String get secretsVisible => 'Secrets visible';
   @override
@@ -882,6 +887,8 @@ class QaStringsAr extends QaStrings {
   String get undo => 'تراجع';
   @override
   String get delete => 'حذف';
+  @override
+  String get deleteHint => 'اسحب اللقطة أو اضغط سلة المهملات لحذفها. يمكنك التراجع.';
   @override
   String get secretsVisible => 'الأسرار ظاهرة';
   @override

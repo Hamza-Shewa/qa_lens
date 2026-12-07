@@ -155,6 +155,11 @@ class _CapturesPageState extends State<CapturesPage> {
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         children: [
                           _SummaryChips(captures: captures),
+                          const SizedBox(height: 8),
+                          Text(
+                            strings.deleteHint,
+                            style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colors.muted),
+                          ),
                           const SizedBox(height: 12),
                           for (final capture in captures) ...[
                             _CaptureCard(
@@ -270,91 +275,113 @@ class _CaptureCard extends StatelessWidget {
           ],
         ),
       ),
-      child: Semantics(
-        button: true,
-        label: _semantics(strings),
-        customSemanticsActions: {CustomSemanticsAction(label: strings.delete): onDelete},
-        child: ExcludeSemantics(
-          child: Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+      // The card's tap target and the bin button are siblings in a Stack: the
+      // bin sits above the InkWell at the end side, so tapping it never opens
+      // the capture, and it stays its own button for screen readers next to
+      // the card's single labelled node.
+      child: Card(
+        child: Stack(
+          children: [
+            Semantics(
+              container: true,
+              button: true,
+              label: _semantics(strings),
+              // ExcludeSemantics hides the InkWell's own tap, so give it here.
               onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Thumbnail(future: thumbnail, width: 52, height: 96),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              capture.route.display,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: Directionality.of(context) == TextDirection.rtl
-                                  ? TextAlign.right
-                                  : TextAlign.left,
-                              style: TextStyle(
-                                fontFamily: 'JetBrainsMono',
-                                package: 'qa_lens',
-                                fontSize: 12,
-                                height: 20 / 12,
-                                fontWeight: FontWeight.w500,
-                                color: colors.text,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          if (note != null)
-                            Text(
-                              note,
-                              textDirection: textDirectionOf(note),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodyMedium,
-                            )
-                          else
-                            Text(
-                              strings.noNote,
-                              style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
-                            ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+              customSemanticsActions: {CustomSemanticsAction(label: strings.delete): onDelete},
+              child: ExcludeSemantics(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onTap,
+                  child: Padding(
+                    // The end side leaves room for the 48dp bin button.
+                    padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 48, 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Thumbnail(future: thumbnail, width: 52, height: 96),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                strings.callsMeta(strings.time(capture.createdAt), capture.calls.length),
-                                style: text.labelSmall,
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  capture.route.display,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: Directionality.of(context) == TextDirection.rtl
+                                      ? TextAlign.right
+                                      : TextAlign.left,
+                                  style: TextStyle(
+                                    fontFamily: 'JetBrainsMono',
+                                    package: 'qa_lens',
+                                    fontSize: 12,
+                                    height: 20 / 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: colors.text,
+                                  ),
+                                ),
                               ),
-                              if (failed > 0)
-                                QaChip.failed(context, strings.failed(failed))
-                              else if (overflows > 0)
-                                QaChip.warning(context, strings.overflows(overflows)),
-                              if (capture.blocker) QaChip.blocker(context, strings.blocker),
+                              const SizedBox(height: 4),
+                              if (note != null)
+                                Text(
+                                  note,
+                                  textDirection: textDirectionOf(note),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodyMedium,
+                                )
+                              else
+                                Text(
+                                  strings.noNote,
+                                  style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
+                                ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    strings.callsMeta(strings.time(capture.createdAt), capture.calls.length),
+                                    style: text.labelSmall,
+                                  ),
+                                  if (failed > 0)
+                                    QaChip.failed(context, strings.failed(failed))
+                                  else if (overflows > 0)
+                                    QaChip.warning(context, strings.overflows(overflows)),
+                                  if (capture.blocker) QaChip.blocker(context, strings.blocker),
+                                ],
+                              ),
+                              if (dups > 0) ...[
+                                const SizedBox(height: 6),
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: QaChip.duplicate(context, strings.possibleDuplicates(dups)),
+                                ),
+                              ],
                             ],
                           ),
-                          if (dups > 0) ...[
-                            const SizedBox(height: 6),
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: QaChip.duplicate(context, strings.possibleDuplicates(dups)),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: IconButton(
+                tooltip: strings.deleteCapture,
+                onPressed: onDelete,
+                style: IconButton.styleFrom(foregroundColor: colors.muted, minimumSize: const Size.square(48)),
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ),
+          ],
         ),
       ),
     );

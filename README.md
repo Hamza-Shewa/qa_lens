@@ -12,7 +12,7 @@ A bug-report button for Flutter QA builds. Wrap your app once. Testers then tap 
 
 In the capture sheet, tap the **HTTP calls** row to look through them before saving. A note is typed in the direction of its first letter, so Arabic reads right to left and English left to right whatever the language of the screen.
 
-Captures are saved on the device and survive restarts. To change one, open it and tap the pencil: you can rewrite the note, switch **Blocker** and draw more on the screenshot (marks already saved cannot be undone). From the list, one button builds a **PDF** summary or an all-inclusive **HTML** report and opens the share sheet.
+Captures are saved on the device and survive restarts. To change one, open it and tap the pencil: you can rewrite the note, switch **Blocker** and draw more on the screenshot (marks already saved cannot be undone). To delete one, swipe its card or tap the bin on it, then tap **Undo** in the message if you change your mind. From the list, one button builds a **PDF** summary or an all-inclusive **HTML** report and opens the share sheet.
 
 **Mark-up.** In the capture sheet, tap **Mark up** under the screenshot to draw on it before saving: a pen, boxes, arrows, and **Hide**, which covers personal data with a solid black box. A blur could be reversed; the box cannot, and the pixels under it are not kept. There are four colours (red by default), Undo and Clear. **Done** saves the marked-up image in place of the screenshot, so the list and both reports show it. **Cancel** or back keeps the screenshot as it was, and asks first if you have drawn on it.
 
