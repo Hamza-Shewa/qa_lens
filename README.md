@@ -54,6 +54,7 @@ That's it. When `enabled` is false, qa_lens shows nothing and installs nothing.
 | `enabled` | `kDebugMode` | Turn it on for QA builds. |
 | `redact` | `true` | Mask secrets before saving. |
 | `responseRules` | none | Read the real result from the body, for backends that always answer 200. |
+| `reportDepartments` | UAT, QA, Backend, FrontEnd | The departments a report can be from and to. |
 | `locale` | device | English or Arabic. |
 | `showButton` | `true` | Hide the button and call `QaLens.of(context).capture()` yourself. |
 

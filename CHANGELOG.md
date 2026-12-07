@@ -1,3 +1,9 @@
+## Unreleased
+
+- **Generate report** now asks who the report is from and to first: a name and a department for each (from Ramzi in QA to Younes in Backend). Both reports show them, the PDF on its cover and the HTML in its header, and the PDF's author is the From name. The last answer is kept on the device and filled in next time; a **Try again** after a failure does not ask again.
+- `reportDepartments` sets the departments on offer; the default is UAT, QA, Backend, FrontEnd.
+- The report's unused Tester line is gone; From and To replace it.
+
 ## 0.3.0
 
 - A response rule can say whose fault a failed call is: `causes` by value (`{2: QaIssueOrigin.app}`), or `causeWhen` with a `QaCauseMatch` on the message or URL (`messageContains: 'No data'` → backend), checked first. A cause from a rule outranks the guess from a 4xx or 5xx.

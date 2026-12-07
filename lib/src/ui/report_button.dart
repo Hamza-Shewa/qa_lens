@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/report_parties.dart';
 import '../qa_lens_config.dart';
 import '../report/report_service.dart';
 import 'l10n/qa_strings.dart';
+import 'report_parties_dialog.dart';
 import 'theme/qa_colors.dart';
 
 /// One report being made: its progress and how it ended. Shared by the
@@ -18,6 +22,13 @@ class ReportRun extends ChangeNotifier {
 
   /// Why the last attempt failed; null when it worked or none was made.
   ReportFailure? failure;
+
+  /// Who the last attempt was from and to: a retry keeps them.
+  ReportParties? parties;
+
+  /// The From and To question is open, so a second tap does not open
+  /// another.
+  bool _asking = false;
 
   bool _disposed = false;
 
@@ -35,11 +46,35 @@ class ReportRun extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Asks who the report is from and to, then builds and shares [format].
+  /// A retry after a failure does not ask again. True when the share sheet
+  /// opened; false when it failed or the tester cancelled.
+  Future<bool> generate(BuildContext context, ReportFormat format, {Rect? origin}) async {
+    if (busy || _asking) return false;
+    final strings = QaStrings.of(context);
+    var given = failure == null ? null : parties;
+    if (given == null) {
+      _asking = true;
+      try {
+        final controller = service.controller;
+        final initial = parties ?? await controller.lastReportParties();
+        if (!context.mounted) return false;
+        given = await askReportParties(context, departments: controller.config.reportDepartments, initial: initial);
+        if (given == null) return false;
+        unawaited(controller.rememberReportParties(given));
+      } finally {
+        _asking = false;
+      }
+    }
+    return start(format, strings, origin: origin, parties: given);
+  }
+
   /// Builds and shares [format]. True when the share sheet opened.
-  Future<bool> start(ReportFormat format, QaStrings strings, {Rect? origin}) async {
+  Future<bool> start(ReportFormat format, QaStrings strings, {Rect? origin, ReportParties? parties}) async {
     if (busy) return false;
     busy = true;
     failure = null;
+    this.parties = parties;
     done = 0;
     total = service.controller.captures.length;
     notifyListeners();
@@ -47,6 +82,7 @@ class ReportRun extends ChangeNotifier {
       format,
       strings,
       origin: origin,
+      parties: parties,
       onProgress: (d, t) {
         done = d;
         total = t;
@@ -135,7 +171,7 @@ class _ReportButtonState extends State<ReportButton> {
               format: format,
               idleLabel: strings.generateFormatReport(_label(format)),
               idleIcon: format == ReportFormat.pdf ? Icons.summarize_outlined : Icons.code,
-              onPressed: (origin) => _run.start(format, strings, origin: origin),
+              onPressed: (origin) => _run.generate(context, format, origin: origin),
             ),
           ],
         ),
@@ -255,9 +291,8 @@ class _ReportSheetState extends State<ReportSheet> {
   ReportRun get _run => widget.run;
 
   Future<void> _generate(Rect? origin) async {
-    final strings = QaStrings.of(context);
     final navigator = Navigator.of(context);
-    final shared = await _run.start(_format, strings, origin: origin);
+    final shared = await _run.generate(context, _format, origin: origin);
     if (shared && mounted) navigator.pop();
   }
 

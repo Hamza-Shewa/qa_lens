@@ -7,6 +7,7 @@ import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
 import '../domain/capture_repository.dart';
+import '../domain/report_parties.dart';
 
 /// Saves each capture as `<id>.json` plus `<id>.png` in one folder, so a
 /// crash right after a capture loses nothing.
@@ -101,6 +102,35 @@ class FileCaptureRepository implements CaptureRepository {
       if (entity is File && (entity.path.endsWith('.json') || entity.path.endsWith('.png'))) {
         await entity.delete();
       }
+    }
+  }
+
+  /// Not `.json`: [loadAll] would try to read it as a capture, and [clear]
+  /// would remove it.
+  File _parties(Directory dir) => File('${dir.path}${Platform.pathSeparator}report-parties.settings');
+
+  @override
+  Future<ReportParties?> loadReportParties() async {
+    final file = _parties(await _dir);
+    if (!await file.exists()) return null;
+    try {
+      return ReportParties.fromJson(jsonDecode(await file.readAsString()));
+    } on FormatException catch (error) {
+      TidyLog.w('Ignored the damaged report From and To', tag: 'qa_lens', error: error);
+      return null;
+    }
+  }
+
+  @override
+  Future<void> saveReportParties(ReportParties parties) async {
+    final file = _parties(await _dir);
+    final temp = _temp(file);
+    try {
+      await temp.writeAsString(jsonEncode(parties.toJson()), flush: true);
+      await temp.rename(file.path);
+    } on Object {
+      await _discard(temp);
+      rethrow;
     }
   }
 

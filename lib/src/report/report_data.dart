@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../domain/capture.dart';
+import '../domain/report_parties.dart';
 
 /// What the report says about the app and the device it was made on.
 @immutable
@@ -18,7 +19,8 @@ class ReportInfo {
     required this.duplicateWindow,
     this.deviceModel,
     this.osVersion,
-    this.tester,
+    this.from,
+    this.to,
   });
 
   final String appName;
@@ -38,12 +40,29 @@ class ReportInfo {
   final DateTime generatedAt;
   final String qaLensVersion;
 
-  /// Who ran the tests. Not shown when null.
-  final String? tester;
+  /// Who made the report, and who it is for. Not shown when null.
+  final ReportParty? from;
+  final ReportParty? to;
 
   /// True when every capture in the report was masked.
   final bool redacted;
   final Duration duplicateWindow;
+
+  /// This info, from and to the [parties] the tester gave.
+  ReportInfo addressed(ReportParties? parties) => ReportInfo(
+    appName: appName,
+    version: version,
+    buildMode: buildMode,
+    platform: platform,
+    generatedAt: generatedAt,
+    qaLensVersion: qaLensVersion,
+    redacted: redacted,
+    duplicateWindow: duplicateWindow,
+    deviceModel: deviceModel,
+    osVersion: osVersion,
+    from: parties?.from,
+    to: parties?.to,
+  );
 }
 
 /// One capture and its screenshot, ready to print.

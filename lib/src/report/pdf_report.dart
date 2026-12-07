@@ -82,7 +82,7 @@ class PdfReport {
   pw.Document _document(ReportInfo info) => pw.Document(
     compress: compress,
     title: '${strings.qaReport} · ${info.appName}',
-    author: info.tester,
+    author: info.from?.name,
     creator: 'qa_lens ${info.qaLensVersion}',
     producer: 'qa_lens',
   );
@@ -126,7 +126,8 @@ class PdfReport {
           (strings.buildMode, info.buildMode),
           (strings.platform, info.platform),
           (strings.generated, strings.generatedAt(info.generatedAt)),
-          if (info.tester != null) (strings.tester, info.tester!),
+          if (info.from case final from?) (strings.reportFrom, from.label),
+          if (info.to case final to?) (strings.reportTo, to.label),
           (strings.redaction, info.redacted ? strings.redactionOnValue : strings.redactionOffValue),
           (strings.duplicateWindow, strings.duplicateWindowValue(info.duplicateWindow)),
         ]),

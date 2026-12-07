@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
 import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/report_parties.dart';
 import 'package:qa_lens/src/domain/response_rule.dart';
 import 'package:qa_lens/src/network/call_record.dart';
 import 'package:qa_lens/src/qa_lens_config.dart';
@@ -85,6 +86,15 @@ class _FullDiskRepository extends MemoryCaptureRepository {
     }
     return super.save(capture, screenshotPng: screenshotPng);
   }
+}
+
+/// Storage whose report settings file cannot be read or written.
+class _NoSettingsRepository extends MemoryCaptureRepository {
+  @override
+  Future<ReportParties?> loadReportParties() => Future.error(const FileSystemException('Permission denied'));
+
+  @override
+  Future<void> saveReportParties(ReportParties parties) => Future.error(const FileSystemException('Disk full'));
 }
 
 void main() {
@@ -492,6 +502,30 @@ void main() {
     });
   });
 
+  group('report From and To', () {
+    const parties = ReportParties(
+      from: ReportParty(name: 'Ramzi', department: 'QA'),
+      to: ReportParty(name: 'Younes', department: 'Backend'),
+    );
+
+    test('are remembered for the next report', () async {
+      final c = controller();
+      expect(await c.lastReportParties(), isNull);
+
+      await c.rememberReportParties(parties);
+
+      expect(await controller().lastReportParties(), parties, reason: 'kept by the storage, not the controller');
+    });
+
+    test('storage that fails costs only the prefill, never the report', () async {
+      repository = _NoSettingsRepository();
+      final c = controller();
+
+      await expectLater(c.rememberReportParties(parties), completes);
+      expect(await c.lastReportParties(), isNull);
+    });
+  });
+
   test('a disabled controller ignores every action', () async {
     final c = QaLensController.disabled();
     final draft = await c.draft();
@@ -501,5 +535,12 @@ void main() {
     await c.capture();
     expect(c.captures, isEmpty);
     expect(c.enabled, isFalse);
+    await c.rememberReportParties(
+      const ReportParties(
+        from: ReportParty(name: 'a', department: 'QA'),
+        to: ReportParty(name: 'b', department: 'QA'),
+      ),
+    );
+    expect(await c.lastReportParties(), isNull);
   });
 }

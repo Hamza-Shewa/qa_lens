@@ -2,12 +2,14 @@ import 'dart:typed_data';
 
 import '../domain/capture.dart';
 import '../domain/capture_repository.dart';
+import '../domain/report_parties.dart';
 
 /// Keeps captures in memory only. Used on the web, where there is no file
 /// system, and in tests.
 class MemoryCaptureRepository implements CaptureRepository {
   final _captures = <String, Capture>{};
   final _screenshots = <String, Uint8List>{};
+  ReportParties? _parties;
 
   @override
   Future<List<Capture>> loadAll() async =>
@@ -33,4 +35,10 @@ class MemoryCaptureRepository implements CaptureRepository {
     _captures.clear();
     _screenshots.clear();
   }
+
+  @override
+  Future<ReportParties?> loadReportParties() async => _parties;
+
+  @override
+  Future<void> saveReportParties(ReportParties parties) async => _parties = parties;
 }

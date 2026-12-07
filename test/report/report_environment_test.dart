@@ -25,12 +25,12 @@ void main() {
       config: const QaLensConfig(),
       captures: [capture()],
       generatedAt: now,
-      tester: '  qa-02 ',
     );
 
     expect(info.version, '2.4.1 (118)');
     expect(info.platform, 'Android 14 · Pixel 7');
-    expect(info.tester, 'qa-02');
+    // Who it is from and to is asked when the report is made.
+    expect((info.from, info.to), (null, null));
     expect(info.qaLensVersion, qaLensVersion);
     expect(info.redacted, isTrue);
   });
@@ -43,7 +43,7 @@ void main() {
     expect(qaLensVersion, version);
   });
 
-  test('missing values read as a dash, and a blank tester is left out', () {
+  test('missing values read as a dash', () {
     final info = reportInfo(
       appName: null,
       version: null,
@@ -52,13 +52,11 @@ void main() {
       config: const QaLensConfig(),
       captures: const [],
       generatedAt: now,
-      tester: ' ',
     );
 
     expect(info.appName, 'App');
     expect(info.version, '—');
     expect(info.platform, '—');
-    expect(info.tester, isNull);
   });
 
   test('redaction reads "on" only when every capture was masked', () {

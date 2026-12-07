@@ -24,7 +24,9 @@ class QaLensConfig {
     this.captureImageRequests = false,
     this.projectPackages,
     this.responseRules = const [],
-  }) : assert(
+    this.reportDepartments = defaultReportDepartments,
+  }) : assert(reportDepartments != const <String>[], 'reportDepartments needs at least one department.'),
+       assert(
          pdfReport || htmlReport,
          'qa_lens needs at least one report type: set pdfReport or htmlReport (or both) to true.',
        ),
@@ -57,9 +59,15 @@ class QaLensConfig {
   /// builds the app's files are told apart by their path.
   final List<String>? projectPackages;
 
-  /// How to read the result of a call from its response body; the first rule
-  /// with a verdict wins. See [QaResponseRule].
+  /// How to read the result of a call from its response body. Every rule
+  /// that finds its field gives a verdict; the most severe decides. See
+  /// [QaResponseRule].
   final List<QaResponseRule> responseRules;
+
+  /// The departments a report can be from and to, offered in this order.
+  final List<String> reportDepartments;
+
+  static const defaultReportDepartments = ['UAT', 'QA', 'Backend', 'FrontEnd'];
 
   /// The report types to offer, PDF first. With one type the report is
   /// built straight away; with two the tester picks one.
@@ -81,7 +89,8 @@ class QaLensConfig {
       other.maxBodyBytes == maxBodyBytes &&
       other.captureImageRequests == captureImageRequests &&
       listEquals(other.projectPackages, projectPackages) &&
-      listEquals(other.responseRules, responseRules);
+      listEquals(other.responseRules, responseRules) &&
+      listEquals(other.reportDepartments, reportDepartments);
 
   @override
   int get hashCode => Object.hash(
@@ -93,5 +102,6 @@ class QaLensConfig {
     captureImageRequests,
     projectPackages == null ? null : Object.hashAll(projectPackages!),
     Object.hashAll(responseRules),
+    Object.hashAll(reportDepartments),
   );
 }

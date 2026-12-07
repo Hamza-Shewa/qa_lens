@@ -6,8 +6,9 @@ import 'dart:ui' show Color;
 
 import 'package:bidi/bidi.dart' as bidi;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf/pdf.dart' show PdfTtfFont;
+import 'package:pdf/pdf.dart' show PdfInfo, PdfTtfFont;
 import 'package:qa_lens/src/domain/capture.dart';
+import 'package:qa_lens/src/domain/report_parties.dart';
 import 'package:qa_lens/src/report/pdf_report.dart';
 import 'package:qa_lens/src/report/report_data.dart';
 import 'package:qa_lens/src/report/report_fonts.dart';
@@ -247,6 +248,24 @@ void main() {
     expect(text, contains('On · secrets shown as ***'));
     expect(text, contains('Redaction on: tokens, passwords, card and ID numbers are shown as ***.'));
     expect(text, contains('Contents — blockers first'));
+  });
+
+  test('the cover says who the report is from and to, and the file names its author', () async {
+    final addressed = info.addressed(
+      const ReportParties(
+        from: ReportParty(name: 'Ramzi', department: 'QA'),
+        to: ReportParty(name: 'Younes', department: 'Backend'),
+      ),
+    );
+    final doc = await english().document(addressed, entries());
+
+    final text = (await pdfRuns(doc)).join(' ');
+    expect(text, contains('From'));
+    expect(text, contains('Ramzi · QA'));
+    expect(text, contains('Younes · Backend'));
+    expect(doc.document.objects.whereType<PdfInfo>().single.author, 'Ramzi');
+    // Without them the cover has no From line.
+    expect(await textOf(english()), isNot(contains('Ramzi')));
   });
 
   test('every total on the cover has its label, the longest included', () async {

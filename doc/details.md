@@ -14,7 +14,7 @@ The [README](../README.md) covers setup. This page is the reference: every optio
   - Open it from the count button under the camera, or long-press the camera. Drag the button to either side of the screen.
   - Edit: open a capture and tap the pencil to change the note, the Blocker switch or draw more. Marks already saved cannot be undone.
   - Delete: swipe the card or tap its bin, then **Undo** if you change your mind.
-  - **Generate report** builds a PDF or HTML report and opens the share sheet.
+  - **Generate report** first asks who the report is from and to: a name and a department for each, all four needed (from Ramzi in QA to Younes in Backend). The last answer is kept on the device and filled in next time; Clear all keeps it. Then it builds a PDF or HTML report and opens the share sheet. A **Try again** after a failure does not ask again.
 
 ## Options
 
@@ -30,6 +30,7 @@ The [README](../README.md) covers setup. This page is the reference: every optio
 | `projectPackages` | from the app | Your package names, to tell your widgets from dependencies' when locating a layout error. Rarely needed. |
 | `showButton` | `true` | Hide the button and trigger captures yourself. |
 | `responseRules` | none | Read a call's real result from its body (below). |
+| `reportDepartments` | UAT, QA, Backend, FrontEnd | The departments a report can be from and to, in the order offered. Must not be empty. |
 | `locale` | device | English or Arabic, with full right-to-left layout. |
 
 Changing an option while the app runs (from remote config, say) applies to the next capture.
@@ -103,11 +104,11 @@ QaLens(
 
 Both list blockers first, then the newest captures.
 
-- **PDF.** A cover with app, version, build mode, device, redaction state, totals and a contents table. Then a page per capture: screenshot, note, device, calls, failed calls with request and response, layout issues and errors.
+- **PDF.** A cover with app, version, build mode, device, From and To, redaction state, totals and a contents table. The PDF's author is the From name. Then a page per capture: screenshot, note, device, calls, failed calls with request and response, layout issues and errors.
   - Bodies over 40 lines are shortened.
   - Arabic is shaped and set right to left when a line starts with Arabic, and uses the Arabic font in bodies.
   - Characters no bundled font has (emoji, CJK, most symbols) show as `?`.
-- **HTML.** One offline file. Filters for blockers, failed calls and duplicates. Every request expands to its full URL, query, headers and bodies, with copy buttons. Light and dark themes, prints cleanly. Shows how many values were masked per request.
+- **HTML.** One offline file, with From and To in its header. Filters for blockers, failed calls and duplicates. Every request expands to its full URL, query, headers and bodies, with copy buttons. Light and dark themes, prints cleanly. Shows how many values were masked per request.
 
 Reports leave the device only when the tester shares them.
 
@@ -136,4 +137,3 @@ Masking errs on the side of hiding, so an ordinary key such as `X-Mobile-App-Ver
 - **Icons** need `uses-material-design: true` (set by Flutter's app template).
 - **Build progress** stays on its last count while the document is laid out. Back is held until it's ready.
 - **Predictive back** closes the open qa_lens sheet or page, not your app, without the preview animation.
-- **Tester name:** no setting yet, so the report's Tester field is empty.
