@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - A capture can name who is **Responsible** for it: the department that should fix it, **Unknown** until you set it, when capturing or later with the pencil. It shows on the capture, in the list, and in both reports (the contents and the capture itself). `Capture.responsible` holds it, null when unknown; captures saved before still load, as Unknown.
 - Departments can be typed, not only picked. `reportDepartments` is now a list of suggestions, for Responsible and for a report's From and To, and a department typed as Responsible is offered again on the next ones. A remembered From or To department that the app no longer lists is kept instead of asked again.
