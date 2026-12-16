@@ -8,7 +8,7 @@ class ReportParty {
   /// A person's name, as typed: `Ramzi`.
   final String name;
 
-  /// One of `QaLensConfig.reportDepartments`: `QA`.
+  /// One of `QaLensConfig.reportDepartments` or any other: `QA`.
   final String department;
 
   /// `Ramzi · QA`

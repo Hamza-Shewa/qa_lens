@@ -535,6 +535,7 @@ class Capture {
     required this.route,
     required this.environment,
     this.note,
+    this.responsible,
     this.blocker = false,
     this.calls = const [],
     this.hiddenImageCalls = 0,
@@ -550,6 +551,10 @@ class Capture {
 
   /// The tester's note. Null or empty means no note.
   final String? note;
+
+  /// The department that should fix it: one of `QaLensConfig.reportDepartments`
+  /// or any other the tester typed. Null when it is unknown.
+  final String? responsible;
 
   /// Off unless the tester turns it on.
   final bool blocker;
@@ -568,15 +573,15 @@ class Capture {
   int get possibleDuplicates => calls.where((c) => c.possibleDuplicate).length;
 
   /// This capture with what the tester entered about it. Unlike [copyWith],
-  /// a null or blank [note] removes the note.
-  Capture reviewed({required String? note, required bool blocker, bool? hasScreenshot}) {
-    final trimmed = note?.trim();
+  /// a null or blank [note] or [responsible] removes it.
+  Capture reviewed({required String? note, required String? responsible, required bool blocker, bool? hasScreenshot}) {
     return Capture(
       id: id,
       createdAt: createdAt,
       route: route,
       environment: environment,
-      note: trimmed == null || trimmed.isEmpty ? null : trimmed,
+      note: _filled(note),
+      responsible: _filled(responsible),
       blocker: blocker,
       calls: calls,
       hiddenImageCalls: hiddenImageCalls,
@@ -594,6 +599,7 @@ class Capture {
     route: route,
     environment: environment,
     note: note,
+    responsible: responsible,
     blocker: blocker,
     calls: [for (final c in calls) c.id == callId ? c.withTesterCause(cause) : c],
     hiddenImageCalls: hiddenImageCalls,
@@ -602,12 +608,13 @@ class Capture {
     hasScreenshot: hasScreenshot,
   );
 
-  Capture copyWith({String? note, bool? blocker, bool? hasScreenshot}) => Capture(
+  Capture copyWith({String? note, String? responsible, bool? blocker, bool? hasScreenshot}) => Capture(
     id: id,
     createdAt: createdAt,
     route: route,
     environment: environment,
     note: note ?? this.note,
+    responsible: responsible ?? this.responsible,
     blocker: blocker ?? this.blocker,
     calls: calls,
     hiddenImageCalls: hiddenImageCalls,
@@ -623,6 +630,7 @@ class Capture {
     'route': route.toJson(),
     'environment': environment.toJson(),
     'note': note,
+    'responsible': responsible,
     'blocker': blocker,
     'calls': [for (final c in calls) c.toJson()],
     'hiddenImageCalls': hiddenImageCalls,
@@ -637,6 +645,7 @@ class Capture {
     route: RouteInfo.fromJson(_map(json['route'])),
     environment: CaptureEnvironment.fromJson(_map(json['environment'])),
     note: json['note'] as String?,
+    responsible: json['responsible'] as String?,
     blocker: json['blocker'] as bool? ?? false,
     calls: [for (final c in _list(json['calls'])) CapturedCall.fromJson(_map(c))],
     hiddenImageCalls: json['hiddenImageCalls'] as int? ?? 0,
@@ -644,6 +653,12 @@ class Capture {
     errors: [for (final e in _list(json['errors'])) CapturedError.fromJson(_map(e))],
     hasScreenshot: json['hasScreenshot'] as bool? ?? false,
   );
+}
+
+/// [text] without spaces around it; null when nothing is left.
+String? _filled(String? text) {
+  final trimmed = text?.trim();
+  return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
 Map<String, Object?> _map(Object? value) => value is Map ? value.cast<String, Object?>() : const <String, Object?>{};

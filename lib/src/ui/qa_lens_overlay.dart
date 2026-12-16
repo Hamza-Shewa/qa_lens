@@ -162,14 +162,27 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
     while (true) {
       final context = _panel.currentContext;
       if (!mounted || context == null || !context.mounted) return;
-      review = await _push(captureSheetRoute(context, draft, onOpenCaptures: openCaptures, initial: review));
+      review = await _push(
+        captureSheetRoute(
+          context,
+          draft,
+          departments: widget.controller.departments,
+          onOpenCaptures: openCaptures,
+          initial: review,
+        ),
+      );
       if (review == null) return;
       try {
         // A marked-up screenshot replaces the captured one. The draft
         // itself keeps the original, so a retry can still undo the marks.
         final markup = review.markup;
         final toSave = markup == null ? draft : draft.withScreenshot(markup.png);
-        await widget.controller.save(toSave, note: review.note, blocker: review.blocker);
+        await widget.controller.save(
+          toSave,
+          note: review.note,
+          responsible: review.responsible,
+          blocker: review.blocker,
+        );
         if (mounted) _showToast((s) => s.captureSaved);
         return;
       } on Object catch (error, stack) {
@@ -192,21 +205,24 @@ class _QaLensOverlayState extends State<QaLensOverlay> with SingleTickerProvider
       try {
         if (capture.hasScreenshot) png = await widget.controller.screenshotOf(capture.id);
       } on Object catch (error, stack) {
-        // The note and blocker flag can still be edited.
+        // What the tester entered can still be edited.
         TidyLog.w('Could not read the screenshot', tag: 'qa_lens', error: error, stackTrace: stack);
       }
       final draft = CaptureDraft.of(capture, screenshotPng: png);
-      final saved = CaptureReview(note: capture.note, blocker: capture.blocker);
+      final saved = CaptureReview(note: capture.note, responsible: capture.responsible, blocker: capture.blocker);
       CaptureReview? review;
       while (true) {
         final context = _panel.currentContext;
         if (!mounted || context == null || !context.mounted) return;
-        review = await _push(captureSheetRoute(context, draft, saved: saved, initial: review));
+        review = await _push(
+          captureSheetRoute(context, draft, departments: widget.controller.departments, saved: saved, initial: review),
+        );
         if (review == null) return;
         try {
           final updated = await widget.controller.update(
             capture,
             note: review.note,
+            responsible: review.responsible,
             blocker: review.blocker,
             screenshotPng: review.markup?.png,
           );

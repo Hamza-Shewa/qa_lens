@@ -103,6 +103,8 @@ class CaptureDetailPage extends StatelessWidget {
                           strings.noNote,
                           style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
                         ),
+                      const SizedBox(height: 8),
+                      QaChip.responsible(context, capture.responsible),
                     ],
                   ),
                 ),

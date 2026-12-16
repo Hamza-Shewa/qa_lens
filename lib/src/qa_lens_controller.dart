@@ -14,8 +14,8 @@ import 'qa_lens_config.dart';
 import 'services/error_collector.dart';
 import 'services/route_resolver.dart';
 
-/// What a capture holds before the tester saves it: everything but the note
-/// and the blocker flag.
+/// What a capture holds before the tester saves it: everything but the note,
+/// the responsible department and the blocker flag.
 @immutable
 class CaptureDraft {
   const CaptureDraft({
@@ -68,7 +68,7 @@ class CaptureDraft {
     screenshotPng: png,
   );
 
-  Capture toCapture({String? note, bool blocker = false}) => Capture(
+  Capture toCapture({String? note, String? responsible, bool blocker = false}) => Capture(
     id: id,
     createdAt: createdAt,
     route: route,
@@ -78,7 +78,7 @@ class CaptureDraft {
     layoutIssues: layoutIssues,
     errors: errors,
     hasScreenshot: screenshotPng != null,
-  ).reviewed(note: note, blocker: blocker);
+  ).reviewed(note: note, responsible: responsible, blocker: blocker);
 }
 
 /// The screens qa_lens opens. Set by the QaLens overlay.
@@ -193,11 +193,21 @@ class QaLensController extends ChangeNotifier {
   /// Saved captures, newest first.
   List<Capture> get captures => _captures;
 
+  /// The departments to offer: the app's own, then the others testers typed
+  /// as responsible on the saved captures, each once whatever its case.
+  List<String> get departments {
+    final seen = <String>{};
+    return [
+      for (final name in [...config.reportDepartments, for (final c in _captures) ?c.responsible])
+        if (seen.add(name.trim().toLowerCase())) name.trim(),
+    ];
+  }
+
   /// True once the saved captures have been read.
   bool get loaded => _loaded;
 
   /// Captures the current screen: takes the screenshot, then asks the tester
-  /// for a note and the blocker flag.
+  /// for a note, the responsible department and the blocker flag.
   Future<void> capture() async => _ui?.capture();
 
   /// Opens the list of saved captures.
@@ -300,9 +310,9 @@ class QaLensController extends ChangeNotifier {
         : CapturedError(message: message, time: error.time, stack: error.stack, count: error.count);
   }
 
-  Future<Capture?> save(CaptureDraft draft, {String? note, bool blocker = false}) async {
+  Future<Capture?> save(CaptureDraft draft, {String? note, String? responsible, bool blocker = false}) async {
     if (!enabled) return null;
-    final capture = draft.toCapture(note: note, blocker: blocker);
+    final capture = draft.toCapture(note: note, responsible: responsible, blocker: blocker);
     return _inTurn(() async {
       await _repository.save(capture, screenshotPng: draft.screenshotPng);
       _captures = [capture, ..._captures.where((c) => c.id != capture.id)];
@@ -311,13 +321,15 @@ class QaLensController extends ChangeNotifier {
     });
   }
 
-  /// Sets the note (null for none) and blocker flag of a saved capture and,
-  /// when [screenshotPng] is given, replaces its screenshot. The capture keeps
-  /// its place in the list. Returns null, and saves nothing, when the capture
-  /// is no longer in [captures].
+  /// Sets the note and the responsible department (null for none) and the
+  /// blocker flag of a saved capture and, when [screenshotPng] is given,
+  /// replaces its screenshot. The capture keeps its place in the list.
+  /// Returns null, and saves nothing, when the capture is no longer in
+  /// [captures].
   Future<Capture?> update(
     Capture capture, {
     required String? note,
+    required String? responsible,
     required bool blocker,
     Uint8List? screenshotPng,
   }) async {
@@ -327,6 +339,7 @@ class QaLensController extends ChangeNotifier {
       if (!_captures.any((c) => c.id == capture.id)) return null;
       final updated = capture.reviewed(
         note: note,
+        responsible: responsible,
         blocker: blocker,
         hasScreenshot: capture.hasScreenshot || screenshotPng != null,
       );

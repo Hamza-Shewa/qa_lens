@@ -88,7 +88,7 @@ void main() {
       await tester.pumpWidget(overlay(c));
       unawaited(c.capture());
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Price shows 0');
+      await tester.enterText(find.byType(TextField).first, 'Price shows 0');
 
       await tester.tap(find.text('Save capture'));
       await tester.pumpAndSettle();
@@ -105,7 +105,7 @@ void main() {
       await tester.pumpWidget(overlay(c));
       unawaited(c.capture());
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Price shows 0');
+      await tester.enterText(find.byType(TextField).first, 'Price shows 0');
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 
@@ -113,7 +113,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('New capture'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Price shows 0');
+      expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'Price shows 0');
       expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
       expect(c.captures, isEmpty);
 

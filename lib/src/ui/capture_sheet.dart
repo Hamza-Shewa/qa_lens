@@ -10,14 +10,18 @@ import 'markup/markup.dart';
 import 'markup/markup_page.dart';
 import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
+import 'widgets/department_field.dart';
 import 'widgets/qa_chip.dart';
 
 /// What the tester chose in the capture sheet.
 @immutable
 class CaptureReview {
-  const CaptureReview({this.note, this.blocker = false, this.markup});
+  const CaptureReview({this.note, this.responsible, this.blocker = false, this.markup});
 
   final String? note;
+
+  /// The department that should fix it; null when it is unknown.
+  final String? responsible;
   final bool blocker;
 
   /// The marked-up screenshot, or null when the tester left it as it was.
@@ -30,13 +34,20 @@ class CaptureReview {
 ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
   BuildContext context,
   CaptureDraft draft, {
+  required List<String> departments,
   VoidCallback? onOpenCaptures,
   CaptureReview? saved,
   CaptureReview? initial,
 }) {
   final theme = Theme.of(context);
   return ModalBottomSheetRoute<CaptureReview>(
-    builder: (_) => CaptureSheet(draft: draft, onOpenCaptures: onOpenCaptures, saved: saved, initial: initial),
+    builder: (_) => CaptureSheet(
+      draft: draft,
+      departments: departments,
+      onOpenCaptures: onOpenCaptures,
+      saved: saved,
+      initial: initial,
+    ),
     isScrollControlled: true,
     useSafeArea: true,
     // The sheet handles its own drag so that a typed note is never lost
@@ -57,14 +68,24 @@ ModalBottomSheetRoute<CaptureReview> captureSheetRoute(
 }
 
 class CaptureSheet extends StatefulWidget {
-  const CaptureSheet({super.key, required this.draft, this.onOpenCaptures, this.saved, this.initial});
+  const CaptureSheet({
+    super.key,
+    required this.draft,
+    required this.departments,
+    this.onOpenCaptures,
+    this.saved,
+    this.initial,
+  });
 
   final CaptureDraft draft;
+
+  /// The departments offered as responsible; any other can be typed.
+  final List<String> departments;
 
   /// The list button in the header; null hides it.
   final VoidCallback? onOpenCaptures;
 
-  /// The note and blocker flag as saved, when editing a saved capture; null
+  /// What the tester entered, as saved, when editing a saved capture; null
   /// for a new one.
   final CaptureReview? saved;
 
@@ -80,6 +101,11 @@ class CaptureSheet extends StatefulWidget {
 
 class _CaptureSheetState extends State<CaptureSheet> {
   late final _note = TextEditingController(text: (widget.initial ?? widget.saved)?.note);
+
+  // First read in build: "Unknown" comes from the screen's language.
+  late final _responsible = TextEditingController(
+    text: QaStrings.of(context).responsibleName((widget.initial ?? widget.saved)?.responsible),
+  )..addListener(() => setState(() {}));
   final _scroll = ScrollController();
   late bool _blocker = (widget.initial ?? widget.saved)?.blocker ?? false;
   late MarkupResult? _markup = widget.initial?.markup;
@@ -99,21 +125,37 @@ class _CaptureSheetState extends State<CaptureSheet> {
   @override
   void dispose() {
     _note.dispose();
+    _responsible.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  bool get _hasText => _note.text.trim().isNotEmpty;
+  String? get _department => QaStrings.namedDepartment(_responsible.text);
 
-  /// Something the tester would lose by leaving: a note or a mark-up, or
-  /// when editing, anything that differs from what is saved.
-  bool get _dirty {
-    final saved = widget.saved;
-    if (saved == null) return _hasText || _markup != null;
-    return _note.text.trim() != (saved.note ?? '') || _blocker != saved.blocker || _markup != null;
+  /// Typed out, not one of the list that is a tap away.
+  bool get _typedDepartment {
+    final name = _department?.toLowerCase();
+    return name != null && !widget.departments.any((d) => d.toLowerCase() == name);
   }
 
-  void _save() => Navigator.of(context).pop(CaptureReview(note: _note.text, blocker: _blocker, markup: _markup));
+  bool get _hasText => _note.text.trim().isNotEmpty;
+
+  /// Something the tester would lose by leaving: a note, a typed department
+  /// or a mark-up, or when editing, anything that differs from what is saved.
+  /// On a new capture a department from the list, like Blocker, is quick to
+  /// set again and is not asked about.
+  bool get _dirty {
+    final saved = widget.saved;
+    if (saved == null) return _hasText || _typedDepartment || _markup != null;
+    return _note.text.trim() != (saved.note ?? '') ||
+        _department != saved.responsible ||
+        _blocker != saved.blocker ||
+        _markup != null;
+  }
+
+  void _save() =>
+      Navigator.of(context)
+          .pop(CaptureReview(note: _note.text, responsible: _department, blocker: _blocker, markup: _markup));
 
   /// Opens the editor on the screenshot as captured, with the marks made so
   /// far, so they can still be undone.
@@ -155,6 +197,8 @@ class _CaptureSheetState extends State<CaptureSheet> {
         content: Text(
           widget.saved != null
               ? strings.discardChangesBody
+              : _typedDepartment
+              ? strings.discardEntriesBody
               : !_hasText
               ? strings.discardMarkupOnlyBody
               : _markup != null
@@ -278,6 +322,15 @@ class _CaptureSheetState extends State<CaptureSheet> {
                           hintText: strings.noteHint,
                           helperText: strings.noteHelper,
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      DepartmentField(
+                        controller: _responsible,
+                        departments: widget.departments,
+                        label: strings.responsible,
+                        unset: strings.unknownDepartment,
+                        helper: strings.responsibleHelper,
+                        textInputAction: TextInputAction.done,
                       ),
                       const SizedBox(height: 16),
                       _BlockerRow(value: _blocker, onChanged: (v) => setState(() => _blocker = v)),

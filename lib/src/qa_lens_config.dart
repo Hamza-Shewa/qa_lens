@@ -64,7 +64,9 @@ class QaLensConfig {
   /// [QaResponseRule].
   final List<QaResponseRule> responseRules;
 
-  /// The departments a report can be from and to, offered in this order.
+  /// The departments offered, in this order, for who a report is from and to
+  /// and who is responsible for a capture. They are suggestions: the tester
+  /// can type any other.
   final List<String> reportDepartments;
 
   static const defaultReportDepartments = ['UAT', 'QA', 'Backend', 'FrontEnd'];

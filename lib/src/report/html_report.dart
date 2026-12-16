@@ -116,7 +116,7 @@ class HtmlReport {
 
   /// The name isolated in its own direction, so an Arabic name keeps its
   /// place before the department in an English report.
-  String _party(ReportParty party) => '<bdi>${_e(party.name)}</bdi> · ${_e(party.department)}';
+  String _party(ReportParty party) => '<bdi>${_e(party.name)}</bdi> · <bdi>${_e(party.department)}</bdi>';
 
   void _toolbar(StringBuffer out, ReportStats stats, int total) {
     final s = strings;
@@ -166,6 +166,7 @@ class HtmlReport {
     final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
     return [
       if (c.blocker) _chip('c-blk', s.blocker, icon: 'flag'),
+      '<span class="chip who">${_e(s.responsible)}: <bdi>${_e(s.responsibleName(c.responsible))}</bdi></span>',
       if (c.failedCalls > 0) _chip('c-5', s.failed(c.failedCalls)),
       if (c.possibleDuplicates > 0) _chip('c-4', s.possibleDuplicates(c.possibleDuplicates), icon: 'repeat'),
       if (overflows > 0) _chip('c-4', s.overflows(overflows)),
@@ -242,6 +243,7 @@ class HtmlReport {
     out
       ..write('<dl class="facts"><dt>${_e(s.note)}</dt>')
       ..write(note == null ? '<dd class="muted">${_e(s.noNote)}</dd>' : '<dd dir="auto">${_lines(note)}</dd>')
+      ..write('<dt>${_e(s.responsible)}</dt><dd><bdi>${_e(s.responsibleName(c.responsible))}</bdi></dd>')
       ..write('<dt>${_e(s.summary)}</dt><dd><ul>${summary.join()}</ul></dd>')
       ..write(device.isEmpty ? '' : '<dt>${_e(s.device)}</dt><dd>${_e(device)}</dd>')
       ..write('</dl>');

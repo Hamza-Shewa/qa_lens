@@ -360,12 +360,14 @@ void main() {
   group('From and To', () {
     const onePdf = QaLensConfig(htmlReport: false);
     Finder name(int i) => find.widgetWithText(TextField, 'Name').at(i);
-    Finder department(int i) => find.byType(DropdownButtonFormField<String>).at(i);
+    Finder department(int i) => find.widgetWithText(TextField, 'Department').at(i);
+    Finder arrow(int i) => find.byTooltip('Choose a department').at(i);
+    String departmentText(WidgetTester tester, int i) => tester.widget<TextField>(department(i)).controller!.text;
     FilledButton continueButton(WidgetTester tester) =>
         tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Continue'));
 
     Future<void> pick(WidgetTester tester, int field, String value) async {
-      await tester.tap(department(field));
+      await tester.tap(arrow(field));
       await tester.pumpAndSettle();
       await tester.tap(find.text(value).last);
       await tester.pumpAndSettle();
@@ -420,8 +422,8 @@ void main() {
 
       expect(tester.widget<TextField>(name(0)).controller!.text, 'Ramzi');
       expect(tester.widget<TextField>(name(1)).controller!.text, 'Younes');
-      expect(find.text('QA'), findsOneWidget);
-      expect(find.text('Backend'), findsOneWidget);
+      expect(departmentText(tester, 0), 'QA');
+      expect(departmentText(tester, 1), 'Backend');
     });
 
     testWidgets('the departments are UAT, QA, Backend and FrontEnd, in that order', (tester) async {
@@ -429,26 +431,65 @@ void main() {
       await tester.tap(find.text('Generate PDF report'));
       await tester.pumpAndSettle();
 
-      await tester.tap(department(0));
+      await tester.tap(arrow(0));
       await tester.pumpAndSettle();
 
-      final items = tester.widgetList<DropdownMenuItem<String>>(find.byType(DropdownMenuItem<String>));
-      expect(items.map((i) => i.value).toSet().toList(), ['UAT', 'QA', 'Backend', 'FrontEnd']);
+      final items = tester.widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>));
+      expect(items.map((i) => i.value).toList(), ['UAT', 'QA', 'Backend', 'FrontEnd']);
     });
 
-    testWidgets('an app can offer its own departments; one no longer offered is asked again', (tester) async {
+    testWidgets('an app can offer its own departments; one remembered that is not among them is kept', (tester) async {
       await pump(tester, config: const QaLensConfig(htmlReport: false, reportDepartments: ['QA', 'Mobile']));
       await tester.tap(find.text('Generate PDF report'));
       await tester.pumpAndSettle();
 
-      // "Backend", remembered for To, is not on this list.
-      expect(find.text('Backend'), findsNothing);
-      expect(continueButton(tester).onPressed, isNull);
+      expect(departmentText(tester, 1), 'Backend');
+      expect(continueButton(tester).onPressed, isNotNull);
 
       await pick(tester, 1, 'Mobile');
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(jobs.single.info.to, const ReportParty(name: 'Younes', department: 'Mobile'));
+    });
+
+    testWidgets('a department can be typed, and is remembered like any other', (tester) async {
+      await pump(tester, config: onePdf);
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(department(1), '   ');
+      await tester.pumpAndSettle();
+      expect(continueButton(tester).onPressed, isNull, reason: 'a blank department does not count');
+
+      await tester.enterText(department(1), ' Core Banking ');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      const typed = ReportParty(name: 'Younes', department: 'Core Banking');
+      expect(jobs.single.info.to, typed);
+      expect((await tester.runAsync(controller.lastReportParties))!.to, typed);
+    });
+
+    testWidgets('the keyboard goes from field to field, past the arrow of From', (tester) async {
+      await pump(tester, config: onePdf);
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pumpAndSettle();
+      bool focused(Finder field) => tester
+          .state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
+          .widget
+          .focusNode
+          .hasFocus;
+
+      await tester.showKeyboard(name(0));
+      for (final next in [department(0), name(1), department(1)]) {
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(focused(next), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+      expect(tester.widget<TextField>(department(0)).textInputAction, TextInputAction.next);
+      expect(tester.widget<TextField>(department(1)).textInputAction, TextInputAction.done);
     });
 
     testWidgets('Cancel builds nothing', (tester) async {

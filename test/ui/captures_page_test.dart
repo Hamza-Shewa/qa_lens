@@ -192,6 +192,20 @@ void main() {
     expect(tester.getTopLeft(find.text('/login/home/ads/ad')).dy, lessThan(tester.getTopLeft(find.text('/login')).dy));
   });
 
+  testWidgets('a card names the responsible department, for screen readers too', (tester) async {
+    await pumpPage(tester);
+    await tester.runAsync(() async {
+      await controller.save(draft('a', at: t0), responsible: 'Backend');
+      await controller.save(draft('b', at: t0, path: '/other'));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('Responsible: \u2068Backend\u2069'), findsOneWidget);
+    expect(find.text('Responsible: \u2068Unknown\u2069'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Responsible: Backend$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'Responsible: Unknown$')), findsOneWidget);
+  });
+
   testWidgets('swipe to delete, then Undo brings the capture back', (tester) async {
     await pumpPage(tester);
     await seed(tester);
@@ -371,7 +385,7 @@ void main() {
       expect(card.id, isNot(bin.id));
       expect(card, isSemantics(isButton: true, hasTapAction: true));
       expect(card.label, startsWith('/login. '));
-      expect(card.label, endsWith('No note'));
+      expect(card.label, endsWith('No note. Responsible: Unknown'));
       expect(card.label, isNot(contains('Delete capture')));
       expect(card.getSemanticsData().customSemanticsActionIds, hasLength(1));
 

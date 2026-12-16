@@ -12,7 +12,7 @@ A bug-report button for Flutter QA builds. Testers tap it on any screen and get 
 
 - **One tap, the whole story.** Screenshot, full route (`/login/home/ads/ad`), every HTTP call on that screen, layout overflows with `file:line`, and uncaught errors.
 - **No setup in your code.** Dio, `package:http`, Chopper and Retrofit calls are captured without an interceptor.
-- **Notes, blockers and mark-up.** Add a note, flag a blocker, draw on the screenshot or black out personal data.
+- **Notes, blockers and mark-up.** Add a note, name the responsible department, flag a blocker, draw on the screenshot or black out personal data.
 - **Secrets stay out.** Tokens, passwords, OTPs and card numbers are masked before anything is saved.
 - **Reports to share.** A PDF summary, or one offline HTML file with every request in full.
 - **English and Arabic**, right to left included.
@@ -54,7 +54,7 @@ That's it. When `enabled` is false, qa_lens shows nothing and installs nothing.
 | `enabled` | `kDebugMode` | Turn it on for QA builds. |
 | `redact` | `true` | Mask secrets before saving. |
 | `responseRules` | none | Read the real result from the body, for backends that always answer 200. |
-| `reportDepartments` | UAT, QA, Backend, FrontEnd | The departments a report can be from and to. |
+| `reportDepartments` | UAT, QA, Backend, FrontEnd | The departments to suggest for **Responsible** and for a report's From and To. Any other can be typed. |
 | `locale` | device | English or Arabic. |
 | `showButton` | `true` | Hide the button and call `QaLens.of(context).capture()` yourself. |
 

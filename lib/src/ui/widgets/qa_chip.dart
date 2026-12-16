@@ -33,6 +33,21 @@ class QaChip extends StatelessWidget {
     return QaChip(label: label, color: c.onBlocker, tint: c.blockerFill, icon: Icons.flag_outlined);
   }
 
+  /// The department that should fix a capture, in neutral colours: it is a
+  /// name, not a state. Outlined, as the tint is the page's own in the dark.
+  factory QaChip.responsible(BuildContext context, String? department) {
+    final c = QaColors.of(context);
+    final strings = QaStrings.of(context);
+    return QaChip(
+      // The department may be in the other script than the screen.
+      label: '${strings.responsible}: \u2068${strings.responsibleName(department)}\u2069',
+      color: c.muted,
+      tint: c.sunken,
+      outlined: true,
+      icon: Icons.group_outlined,
+    );
+  }
+
   factory QaChip.status(BuildContext context, int? code, String label) {
     final s = QaColors.of(context).status(code);
     return QaChip(label: label, color: s.text, tint: s.tint);

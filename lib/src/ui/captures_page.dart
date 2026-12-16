@@ -291,6 +291,7 @@ class _CaptureCard extends StatelessWidget {
         if (dups > 0) strings.possibleDuplicates(dups),
       ].join(', '),
       '${strings.noteLabel}: ${capture.note ?? strings.noNote}',
+      '${strings.responsible}: ${strings.responsibleName(capture.responsible)}',
     ].join('. ');
   }
 
@@ -401,6 +402,7 @@ class _CaptureCard extends StatelessWidget {
                                   else if (overflows > 0)
                                     QaChip.warning(context, strings.overflows(overflows)),
                                   if (capture.blocker) QaChip.blocker(context, strings.blocker),
+                                  QaChip.responsible(context, capture.responsible),
                                 ],
                               ),
                               if (dups > 0) ...[

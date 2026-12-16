@@ -86,6 +86,7 @@ table.toc{width:100%;border-collapse:collapse;background:var(--card);border:1px 
 .c-4{background:var(--s4t);color:var(--s4)}.c-5{background:var(--s5t);color:var(--s5)}
 .chip.cause{box-shadow:inset 0 0 0 1px currentColor}
 .chip.unknown{background:var(--sunken);color:var(--muted)}
+.chip.who{background:var(--sunken);color:var(--text);white-space:normal;height:auto;min-height:24px}
 /* capture */
 section.capture{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);margin:24px 0;padding:24px;scroll-margin-top:84px}
 .cap-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}

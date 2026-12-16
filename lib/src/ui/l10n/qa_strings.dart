@@ -77,6 +77,27 @@ abstract class QaStrings {
   String get noteLabel;
   String get noteHint;
   String get noteHelper;
+
+  /// The department that should fix what a capture shows, and the help under
+  /// its field.
+  String get responsible;
+  String get responsibleHelper;
+
+  /// Responsible until the tester names a department.
+  String get unknownDepartment;
+
+  /// What to show for a capture's responsible [department]: null is unknown.
+  String responsibleName(String? department) => department ?? unknownDepartment;
+
+  /// What to save for the responsible department as [typed]: null when it is
+  /// blank or still "Unknown", in either language, so that a report says it
+  /// in its own and it is never offered as a department.
+  static String? namedDepartment(String typed) {
+    final name = typed.trim();
+    final unknown = [const QaStringsEn(), const QaStringsAr()].map((s) => s.unknownDepartment.toLowerCase());
+    return name.isEmpty || unknown.contains(name.toLowerCase()) ? null : name;
+  }
+
   String get blocker;
   String get blockerHint;
   String get discard;
@@ -89,6 +110,9 @@ abstract class QaStrings {
   /// marked up, and when both the note and the screenshot were.
   String get discardMarkupOnlyBody;
   String get discardNoteAndMarkupBody;
+
+  /// The same question when a department was typed, with or without the rest.
+  String get discardEntriesBody;
 
   // Editing a saved capture: the sheet's title and the detail page's button.
   String get editCapture;
@@ -245,6 +269,8 @@ abstract class QaStrings {
   String get reportTo;
   String get partyName;
   String get partyDepartment;
+  String get departmentHint;
+  String get chooseDepartment;
   String get continueAction;
   String get redaction;
   String get redactionOnValue;
@@ -381,6 +407,12 @@ class QaStringsEn extends QaStrings {
   @override
   String get noteHelper => 'Shown in the report next to the screenshot.';
   @override
+  String get responsibleHelper => 'The department that should fix this.';
+  @override
+  String get responsible => 'Responsible';
+  @override
+  String get unknownDepartment => 'Unknown';
+  @override
   String get blocker => 'Blocker';
   @override
   String get blockerHint => 'Must be fixed before release';
@@ -398,6 +430,8 @@ class QaStringsEn extends QaStrings {
   String get discardMarkupOnlyBody => 'Your mark-up on the screenshot will be lost.';
   @override
   String get discardNoteAndMarkupBody => 'Your note and your mark-up on the screenshot will be lost.';
+  @override
+  String get discardEntriesBody => 'What you entered for this capture will be lost.';
 
   @override
   String get editCapture => 'Edit capture';
@@ -666,6 +700,10 @@ class QaStringsEn extends QaStrings {
   @override
   String get partyDepartment => 'Department';
   @override
+  String get departmentHint => 'Type or choose';
+  @override
+  String get chooseDepartment => 'Choose a department';
+  @override
   String get continueAction => 'Continue';
   @override
   String get redaction => 'Redaction';
@@ -862,6 +900,12 @@ class QaStringsAr extends QaStrings {
   @override
   String get noteHelper => 'تظهر في التقرير بجانب لقطة الشاشة.';
   @override
+  String get responsibleHelper => 'القسم الذي عليه إصلاح المشكلة.';
+  @override
+  String get responsible => 'القسم المسؤول';
+  @override
+  String get unknownDepartment => 'غير معروف';
+  @override
   String get blocker => 'عائق';
   @override
   String get blockerHint => 'يجب إصلاحه قبل الإصدار';
@@ -879,6 +923,8 @@ class QaStringsAr extends QaStrings {
   String get discardMarkupOnlyBody => 'ستُفقد تعديلاتك على لقطة الشاشة.';
   @override
   String get discardNoteAndMarkupBody => 'ستُفقد ملاحظتك وتعديلاتك على لقطة الشاشة.';
+  @override
+  String get discardEntriesBody => 'سيُفقد ما أدخلته لهذه اللقطة.';
 
   @override
   String get editCapture => 'تعديل اللقطة';
@@ -1146,6 +1192,10 @@ class QaStringsAr extends QaStrings {
   String get partyName => 'الاسم';
   @override
   String get partyDepartment => 'القسم';
+  @override
+  String get departmentHint => 'اكتب أو اختر';
+  @override
+  String get chooseDepartment => 'اختيار قسم';
   @override
   String get continueAction => 'متابعة';
   @override
