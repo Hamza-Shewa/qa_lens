@@ -352,6 +352,9 @@ class _CaptureSheetState extends State<CaptureSheet> {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      // Above the checkboxes, which would push it out of sight.
+                      _BlockerRow(value: _blocker, onChanged: (v) => setState(() => _blocker = v)),
+                      const SizedBox(height: 16),
                       ResponsibleField(
                         departments: _departments,
                         ticked: _ticked,
@@ -359,8 +362,6 @@ class _CaptureSheetState extends State<CaptureSheet> {
                         other: _otherDepartment,
                         onAdd: _addDepartment,
                       ),
-                      const SizedBox(height: 16),
-                      _BlockerRow(value: _blocker, onChanged: (v) => setState(() => _blocker = v)),
                     ],
                   ),
                 ),

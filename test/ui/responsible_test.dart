@@ -94,6 +94,28 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the checkboxes do not push Blocker out of sight on a phone', (tester) async {
+    controller = QaLensController(
+      repository: repository,
+      config: const QaLensConfig(),
+      route: () => const RouteSnapshot(RouteInfo(path: '/home'), null),
+      screenshot: () async => screenshotPng(),
+    );
+    await openSheet(tester);
+    // An iPhone 18 Pro, with its status bar and home indicator.
+    tester.view.physicalSize = const Size(402, 874) * 3;
+    const insets = FakeViewPadding(top: 62 * 3, bottom: 34 * 3);
+    tester.view.padding = insets;
+    tester.view.viewPadding = insets;
+    await tester.pumpAndSettle();
+    expect(find.text('Mark up'), findsOneWidget);
+
+    // Not hidden under the buttons at the bottom of the sheet.
+    final fold = tester.getRect(find.byType(SingleChildScrollView)).bottom;
+    expect(tester.getRect(find.byType(Switch)).bottom, lessThan(fold));
+    await unmount(tester);
+  });
+
   testWidgets('several can be ticked, by the name or the box, and are saved in the order shown', (tester) async {
     await openSheet(tester);
     await tapAndSettle(tester, find.text('FrontEnd'));
