@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'departments.dart';
+
 /// What a `QaResponseRule` says a response means. The first four names match
 /// the outcomes of `http_rules` in `tidy_log.yaml`.
 ///
@@ -535,7 +537,7 @@ class Capture {
     required this.route,
     required this.environment,
     this.note,
-    this.responsible,
+    this.responsible = const [],
     this.blocker = false,
     this.calls = const [],
     this.hiddenImageCalls = 0,
@@ -552,9 +554,10 @@ class Capture {
   /// The tester's note. Null or empty means no note.
   final String? note;
 
-  /// The department that should fix it: one of `QaLensConfig.reportDepartments`
-  /// or any other the tester typed. Null when it is unknown.
-  final String? responsible;
+  /// The departments that should fix it, or may have to: any of
+  /// `QaLensConfig.reportDepartments` and others the tester typed. Empty when
+  /// it is unknown.
+  final List<String> responsible;
 
   /// Off unless the tester turns it on.
   final bool blocker;
@@ -573,15 +576,21 @@ class Capture {
   int get possibleDuplicates => calls.where((c) => c.possibleDuplicate).length;
 
   /// This capture with what the tester entered about it. Unlike [copyWith],
-  /// a null or blank [note] or [responsible] removes it.
-  Capture reviewed({required String? note, required String? responsible, required bool blocker, bool? hasScreenshot}) {
+  /// a null or blank [note] or an empty [responsible] removes it. A blank
+  /// department, or one named twice, is left out.
+  Capture reviewed({
+    required String? note,
+    required List<String> responsible,
+    required bool blocker,
+    bool? hasScreenshot,
+  }) {
     return Capture(
       id: id,
       createdAt: createdAt,
       route: route,
       environment: environment,
       note: _filled(note),
-      responsible: _filled(responsible),
+      responsible: departmentNames(responsible),
       blocker: blocker,
       calls: calls,
       hiddenImageCalls: hiddenImageCalls,
@@ -608,7 +617,7 @@ class Capture {
     hasScreenshot: hasScreenshot,
   );
 
-  Capture copyWith({String? note, String? responsible, bool? blocker, bool? hasScreenshot}) => Capture(
+  Capture copyWith({String? note, List<String>? responsible, bool? blocker, bool? hasScreenshot}) => Capture(
     id: id,
     createdAt: createdAt,
     route: route,
@@ -645,7 +654,12 @@ class Capture {
     route: RouteInfo.fromJson(_map(json['route'])),
     environment: CaptureEnvironment.fromJson(_map(json['environment'])),
     note: json['note'] as String?,
-    responsible: json['responsible'] as String?,
+    responsible: departmentNames(switch (json['responsible']) {
+      final List<Object?> names => names.whereType<String>(),
+      // Saved by 0.5.0, which kept one department.
+      final String name => [name],
+      _ => const [],
+    }),
     blocker: json['blocker'] as bool? ?? false,
     calls: [for (final c in _list(json['calls'])) CapturedCall.fromJson(_map(c))],
     hiddenImageCalls: json['hiddenImageCalls'] as int? ?? 0,

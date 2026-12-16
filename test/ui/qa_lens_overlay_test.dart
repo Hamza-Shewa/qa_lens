@@ -106,6 +106,8 @@ void main() {
       unawaited(c.capture());
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Price shows 0');
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
 

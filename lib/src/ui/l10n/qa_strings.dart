@@ -78,20 +78,25 @@ abstract class QaStrings {
   String get noteHint;
   String get noteHelper;
 
-  /// The department that should fix what a capture shows, and the help under
-  /// its field.
+  /// The departments that should fix what a capture shows, and the help over
+  /// their checkboxes.
   String get responsible;
   String get responsibleHelper;
 
   /// Responsible until the tester names a department.
   String get unknownDepartment;
 
-  /// What to show for a capture's responsible [department]: null is unknown.
-  String responsibleName(String? department) => department ?? unknownDepartment;
+  /// The field that adds a department to the checkboxes, and its button.
+  String get otherDepartment;
+  String get otherDepartmentHint;
+  String get addDepartment;
 
-  /// What to save for the responsible department as [typed]: null when it is
-  /// blank or still "Unknown", in either language, so that a report says it
-  /// in its own and it is never offered as a department.
+  /// What to show for a capture's responsible [departments]: none is unknown.
+  List<String> responsibleNames(List<String> departments) => departments.isEmpty ? [unknownDepartment] : departments;
+
+  /// The department [typed], without spaces around it: null when it is blank
+  /// or "Unknown", in either language, so that a report says that in its own
+  /// and it is never offered as a department.
   static String? namedDepartment(String typed) {
     final name = typed.trim();
     final unknown = [const QaStringsEn(), const QaStringsAr()].map((s) => s.unknownDepartment.toLowerCase());
@@ -407,11 +412,17 @@ class QaStringsEn extends QaStrings {
   @override
   String get noteHelper => 'Shown in the report next to the screenshot.';
   @override
-  String get responsibleHelper => 'The department that should fix this.';
+  String get responsibleHelper => 'Tick every department that may need to fix this. None ticked means Unknown.';
   @override
   String get responsible => 'Responsible';
   @override
   String get unknownDepartment => 'Unknown';
+  @override
+  String get otherDepartment => 'Another department';
+  @override
+  String get otherDepartmentHint => 'Not listed? Type it';
+  @override
+  String get addDepartment => 'Add department';
   @override
   String get blocker => 'Blocker';
   @override
@@ -900,11 +911,17 @@ class QaStringsAr extends QaStrings {
   @override
   String get noteHelper => 'تظهر في التقرير بجانب لقطة الشاشة.';
   @override
-  String get responsibleHelper => 'القسم الذي عليه إصلاح المشكلة.';
+  String get responsibleHelper => 'حدّد كل قسم قد يكون عليه إصلاح المشكلة. بدون تحديد تظهر «غير معروف».';
   @override
   String get responsible => 'القسم المسؤول';
   @override
   String get unknownDepartment => 'غير معروف';
+  @override
+  String get otherDepartment => 'قسم آخر';
+  @override
+  String get otherDepartmentHint => 'غير موجود في القائمة؟ اكتبه';
+  @override
+  String get addDepartment => 'إضافة القسم';
   @override
   String get blocker => 'عائق';
   @override

@@ -227,7 +227,7 @@ void main() {
   testWidgets('the list keeps one screenshot per capture, however often it is edited', (tester) async {
     await openDetail(tester, png: Uint8List.fromList([1, 2, 3]));
     for (var i = 0; i < 3; i++) {
-      await controller.update(controller.captures.last, note: 'Edit $i', responsible: null, blocker: false);
+      await controller.update(controller.captures.last, note: 'Edit $i', responsible: const [], blocker: false);
       await tester.pumpAndSettle();
     }
 

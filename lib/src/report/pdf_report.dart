@@ -240,7 +240,7 @@ class PdfReport {
             if (c.blocker) _blockerChip(),
             _chipBox(
               '${strings.responsible}:',
-              value: strings.responsibleName(c.responsible),
+              values: strings.responsibleNames(c.responsible),
               size: 8,
               text: _colors.text,
               tint: _colors.sunken,
@@ -380,7 +380,8 @@ class PdfReport {
           _text(_fitNote(note), 11.5),
         pw.SizedBox(height: 14),
         _label(strings.responsible),
-        _text(strings.responsibleName(c.responsible), 11.5),
+        // A line each: departments may be in different scripts.
+        _text(strings.responsibleNames(c.responsible).join('\n'), 11.5),
         pw.SizedBox(height: 14),
         _label(strings.summary),
         for (final (line, color) in summary)
@@ -728,11 +729,11 @@ class PdfReport {
     );
   }
 
-  /// [value] follows [label] as text of its own: a long Latin one on the
-  /// Arabic report would otherwise wrap from its end. See [_lines].
+  /// [values] follow [label], each as text of its own: a long Latin one on
+  /// the Arabic report would otherwise wrap from its end. See [_lines].
   pw.Widget _chipBox(
     String label, {
-    String? value,
+    List<String> values = const [],
     required double size,
     required ui.Color text,
     required ui.Color tint,
@@ -744,9 +745,18 @@ class PdfReport {
       border: outlined ? pw.Border.all(color: _pdf(text), width: 0.6) : null,
       borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
     ),
-    child: value == null
+    child: values.isEmpty
         ? _chipText(label, size, text)
-        : pw.Wrap(spacing: size / 4, children: [_chipText(label, size, text), _chipText(value, size, text)]),
+        : pw.Wrap(
+            spacing: size / 4,
+            children: [
+              _chipText(label, size, text),
+              for (final (i, value) in values.indexed) ...[
+                if (i > 0) _chipText('·', size, text),
+                _chipText(value, size, text),
+              ],
+            ],
+          ),
   );
 
   pw.Widget _chipText(String label, double size, ui.Color color) => _lines(

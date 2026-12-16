@@ -268,18 +268,20 @@ void main() {
     expect(await textOf(english()), isNot(contains('Ramzi')));
   });
 
-  test('the responsible department is in the contents and on the capture page', () async {
-    final text = await textOf(english(), [ReportEntry(rejectedEntry.capture.copyWith(responsible: 'Core Banking'))]);
+  test('the responsible departments are in the contents and on the capture page', () async {
+    final capture = rejectedEntry.capture.copyWith(responsible: ['Core Banking', 'FrontEnd']);
+    final text = await textOf(english(), [ReportEntry(capture)]);
 
-    expect(text, contains('Responsible: Core Banking'));
+    expect(text, contains('Responsible: Core Banking · FrontEnd'));
     expect('Core Banking'.allMatches(text), hasLength(2));
+    expect('FrontEnd'.allMatches(text), hasLength(2));
     expect(await textOf(english()), contains('Responsible: Unknown'));
   });
 
   for (final strings in const [QaStringsEn(), QaStringsAr()]) {
     test('a long Latin department reads in order in the ${strings.direction.name} contents', () async {
       const words = ['Core', 'Banking', 'Integrations', 'Payments', 'Desk'];
-      final capture = rejectedEntry.capture.copyWith(responsible: words.join(' '));
+      final capture = rejectedEntry.capture.copyWith(responsible: [words.join(' ')]);
       final report = PdfReport(strings: strings, fonts: fonts, shrink: (png, _) async => png, compress: false);
       final runs = await pdfRunsAt(await report.document(info, [ReportEntry(capture)]));
 
@@ -295,6 +297,19 @@ void main() {
       }
     });
   }
+
+  test('two departments follow the direction of the report in the contents', () async {
+    final capture = rejectedEntry.capture.copyWith(responsible: ['Backend', 'FrontEnd']);
+    for (final strings in const [QaStringsEn(), QaStringsAr()]) {
+      final report = PdfReport(strings: strings, fonts: fonts, shrink: (png, _) async => png, compress: false);
+      final runs = await pdfRunsAt(await report.document(info, [ReportEntry(capture)]));
+      final first = runs.firstWhere((r) => r.text == 'Backend');
+      final second = runs.firstWhere((r) => r.text == 'FrontEnd');
+
+      expect(second.y, first.y);
+      expect(second.x, strings is QaStringsAr ? lessThan(first.x) : greaterThan(first.x));
+    }
+  });
 
   test('every total on the cover has its label, the longest included', () async {
     final text = await textOf(english());

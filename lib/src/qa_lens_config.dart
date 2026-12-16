@@ -65,11 +65,11 @@ class QaLensConfig {
   final List<QaResponseRule> responseRules;
 
   /// The departments offered, in this order, for who a report is from and to
-  /// and who is responsible for a capture. They are suggestions: the tester
+  /// and who is responsible for a capture, where several can be ticked. They are suggestions: the tester
   /// can type any other.
   final List<String> reportDepartments;
 
-  static const defaultReportDepartments = ['UAT', 'QA', 'Backend', 'FrontEnd'];
+  static const defaultReportDepartments = ['UAT', 'QA', 'Backend', 'FrontEnd', 'UI/UX'];
 
   /// The report types to offer, PDF first. With one type the report is
   /// built straight away; with two the tester picks one.

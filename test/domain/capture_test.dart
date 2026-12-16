@@ -16,7 +16,7 @@ Capture sample() => Capture(
     darkMode: true,
   ),
   note: 'الزر لا يعمل',
-  responsible: 'Backend',
+  responsible: const ['Backend', 'FrontEnd'],
   blocker: true,
   hiddenImageCalls: 3,
   hasScreenshot: true,
@@ -56,7 +56,7 @@ void main() {
     expect(restored.toJson(), original.toJson());
     expect(restored.route.display, '/ads/7?tab=info');
     expect(restored.note, 'الزر لا يعمل');
-    expect(restored.responsible, 'Backend');
+    expect(restored.responsible, ['Backend', 'FrontEnd']);
     expect(restored.blocker, isTrue);
     expect(restored.calls.first.duration, const Duration(milliseconds: 412));
     expect(restored.layoutIssues.single.kind, LayoutIssueKind.overflow);
@@ -65,23 +65,29 @@ void main() {
     expect(restored.environment.darkMode, isTrue);
   });
 
-  test('a capture saved before there was a responsible department still loads, with none', () {
+  test('a capture saved before there was a responsible department still loads, as unknown', () {
     final json = sample().toJson()..remove('responsible');
 
-    expect(Capture.fromJson(json).responsible, isNull);
+    expect(Capture.fromJson(json).responsible, isEmpty);
   });
 
-  test('a review trims the responsible department, and a blank one removes it', () {
-    Capture reviewed(String? responsible) => sample().reviewed(note: 'n', responsible: responsible, blocker: false);
-
-    expect(reviewed(' Core Banking ').responsible, 'Core Banking');
-    expect(reviewed('  ').responsible, isNull);
-    expect(reviewed(null).responsible, isNull);
+  test('a capture saved by 0.5.0, which kept one responsible department, still loads', () {
+    expect(Capture.fromJson(sample().toJson()..['responsible'] = 'Backend').responsible, ['Backend']);
+    expect(Capture.fromJson(sample().toJson()..['responsible'] = null).responsible, isEmpty);
   });
 
-  test('changing the cause of a call or the note keeps the responsible department', () {
-    expect(sample().withCallCause(1, QaIssueOrigin.app).responsible, 'Backend');
-    expect(sample().copyWith(note: 'other').responsible, 'Backend');
+  test('a review trims the responsible departments, and leaves out blank and repeated ones', () {
+    Capture reviewed(List<String> responsible) =>
+        sample().reviewed(note: 'n', responsible: responsible, blocker: false);
+
+    expect(reviewed([' Core Banking ', '  ', 'QA', 'core banking']).responsible, ['Core Banking', 'QA']);
+    expect(reviewed(['  ']).responsible, isEmpty);
+    expect(reviewed([]).responsible, isEmpty);
+  });
+
+  test('changing the cause of a call or the note keeps the responsible departments', () {
+    expect(sample().withCallCause(1, QaIssueOrigin.app).responsible, ['Backend', 'FrontEnd']);
+    expect(sample().copyWith(note: 'other').responsible, ['Backend', 'FrontEnd']);
   });
 
   test('a call with a 4xx/5xx status or an error counts as failed', () {

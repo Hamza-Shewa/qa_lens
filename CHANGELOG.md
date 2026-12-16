@@ -1,3 +1,9 @@
+## Unreleased
+
+- **Responsible** takes more than one department: tick every one that may have to fix the issue (Backend and FrontEnd, say), or none to leave it **Unknown**. One that is not listed is typed under the checkboxes, gets a ticked box of its own, and is offered again on the next captures. The capture, the list and both reports show them all. Captures saved by 0.5.0 still load.
+- **UI/UX** is one of the default `reportDepartments`, after FrontEnd, so it is also offered for a report's From and To. An app that sets its own list is not affected.
+- Breaking: `Capture.responsible` is a `List<String>`, empty when unknown, as is the `responsible` that `Capture.reviewed`, `Capture.copyWith`, `QaLensController.save` and `QaLensController.update` take.
+
 ## 0.5.0
 
 - A capture can name who is **Responsible** for it: the department that should fix it, **Unknown** until you set it, when capturing or later with the pencil. It shows on the capture, in the list, and in both reports (the contents and the capture itself). `Capture.responsible` holds it, null when unknown; captures saved before still load, as Unknown.
