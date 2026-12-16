@@ -426,7 +426,7 @@ void main() {
       expect(departmentText(tester, 1), 'Backend');
     });
 
-    testWidgets('the departments are UAT, QA, Backend and FrontEnd, in that order', (tester) async {
+    testWidgets('the departments are UAT, QA, Backend, FrontEnd and UI/UX, in that order', (tester) async {
       await pump(tester, config: onePdf, remembered: null);
       await tester.tap(find.text('Generate PDF report'));
       await tester.pumpAndSettle();
@@ -435,7 +435,37 @@ void main() {
       await tester.pumpAndSettle();
 
       final items = tester.widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>));
-      expect(items.map((i) => i.value).toList(), ['UAT', 'QA', 'Backend', 'FrontEnd']);
+      expect(items.map((i) => i.value).toList(), ['UAT', 'QA', 'Backend', 'FrontEnd', 'UI/UX']);
+    });
+
+    testWidgets('the menu marks the department picked, and back closes it but not the question', (tester) async {
+      await pump(tester, config: onePdf);
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pumpAndSettle();
+      await tester.tap(arrow(1));
+      await tester.pumpAndSettle();
+
+      final backend = find.widgetWithText(PopupMenuItem<String>, 'Backend');
+      expect(find.descendant(of: backend, matching: find.byIcon(Icons.check)), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      expect(tester.getSemantics(find.text('Backend').last), isSemantics(label: 'Backend', isSelected: true));
+      expect(tester.getSemantics(find.text('UAT')), isSemantics(label: 'UAT', isSelected: false));
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(backend, findsNothing);
+      expect(prompt(), findsOneWidget);
+    });
+
+    testWidgets('a department is cut at 40 characters, and its arrow is a full touch target', (tester) async {
+      await pump(tester, config: onePdf);
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(department(0), 'a' * 41);
+      expect(departmentText(tester, 0), 'a' * 40);
+      final button = find.ancestor(of: arrow(0), matching: find.byType(PopupMenuButton<String>));
+      expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
     });
 
     testWidgets('an app can offer its own departments; one remembered that is not among them is kept', (tester) async {
@@ -544,6 +574,12 @@ void main() {
       expect(find.text('إلى'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'الاسم'), findsNWidgets(2));
       expect(find.widgetWithText(FilledButton, 'متابعة'), findsOneWidget);
+
+      // A Latin department reads left to right, but under its label.
+      final latin = tester.widget<TextField>(find.widgetWithText(TextField, 'القسم').first);
+      expect(latin.controller!.text, 'QA');
+      expect(latin.textDirection, TextDirection.ltr);
+      expect(latin.textAlign, TextAlign.right);
     });
   });
 }

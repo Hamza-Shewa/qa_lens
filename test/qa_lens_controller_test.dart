@@ -327,7 +327,7 @@ void main() {
       final saved = (await c.save(await c.draft(), note: 'old'))!;
 
       slow.gate = Completer();
-      final editing = c.update(saved, note: 'new', responsible: null, blocker: true);
+      final editing = c.update(saved, note: 'new', responsible: const [], blocker: true);
       final deleting = c.delete(saved);
       slow.gate!.complete();
       await Future.wait([editing, deleting]);
@@ -347,7 +347,7 @@ void main() {
       final saved = (await c.save(await c.draft(), note: 'old'))!;
 
       slow.gate = Completer();
-      final editing = c.update(saved, note: 'new', responsible: null, blocker: false);
+      final editing = c.update(saved, note: 'new', responsible: const [], blocker: false);
       final clearing = c.clear();
       slow.gate!.complete();
       await Future.wait([editing, clearing]);
@@ -361,35 +361,35 @@ void main() {
       final saved = (await c.save(await c.draft(), note: 'old'))!;
       await c.delete(saved);
 
-      expect(await c.update(saved, note: 'new', responsible: null, blocker: true), isNull);
+      expect(await c.update(saved, note: 'new', responsible: const [], blocker: true), isNull);
       expect(c.captures, isEmpty);
       expect(await repository.loadAll(), isEmpty);
     });
 
-    group('responsible department', () {
-      test('is saved with a capture, changed by an edit, and removed by a blank one', () async {
+    group('responsible departments', () {
+      test('are saved with a capture, changed by an edit, and removed by an empty one', () async {
         final c = controller();
-        final saved = (await c.save(await c.draft(), responsible: ' Backend '))!;
-        expect((await repository.loadAll()).single.responsible, 'Backend');
+        final saved = (await c.save(await c.draft(), responsible: [' Backend ', 'FrontEnd']))!;
+        expect((await repository.loadAll()).single.responsible, ['Backend', 'FrontEnd']);
 
-        await c.update(saved, note: null, responsible: 'Core Banking', blocker: false);
-        expect((await repository.loadAll()).single.responsible, 'Core Banking');
+        await c.update(saved, note: null, responsible: ['Core Banking'], blocker: false);
+        expect((await repository.loadAll()).single.responsible, ['Core Banking']);
 
-        await c.update(saved, note: null, responsible: ' ', blocker: false);
-        expect((await repository.loadAll()).single.responsible, isNull);
+        await c.update(saved, note: null, responsible: const [], blocker: false);
+        expect((await repository.loadAll()).single.responsible, isEmpty);
       });
 
       test("the departments on offer are the app's, then the ones typed on captures, each once", () async {
         final c = controller();
         expect(c.departments, QaLensConfig.defaultReportDepartments);
 
-        await c.save(await c.draft(), responsible: 'Core Banking');
-        await c.save(await c.draft(), responsible: 'backend');
-        await c.save(await c.draft(), responsible: 'core banking');
+        await c.save(await c.draft(), responsible: ['Core Banking', 'QA']);
+        await c.save(await c.draft(), responsible: ['backend', 'Mobile']);
+        await c.save(await c.draft(), responsible: ['core banking']);
         await c.save(await c.draft());
 
         // Newest first; "backend" is the app's "Backend".
-        expect(c.departments, ['UAT', 'QA', 'Backend', 'FrontEnd', 'core banking']);
+        expect(c.departments, ['UAT', 'QA', 'Backend', 'FrontEnd', 'UI/UX', 'core banking', 'Mobile']);
       });
     });
 

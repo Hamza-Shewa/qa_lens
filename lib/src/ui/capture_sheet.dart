@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/capture.dart';
+import '../domain/departments.dart';
 import '../qa_lens_controller.dart';
 import 'calls_page.dart';
 import 'l10n/qa_strings.dart';
@@ -10,18 +11,18 @@ import 'markup/markup.dart';
 import 'markup/markup_page.dart';
 import 'text_direction_of.dart';
 import 'theme/qa_colors.dart';
-import 'widgets/department_field.dart';
 import 'widgets/qa_chip.dart';
+import 'widgets/responsible_field.dart';
 
 /// What the tester chose in the capture sheet.
 @immutable
 class CaptureReview {
-  const CaptureReview({this.note, this.responsible, this.blocker = false, this.markup});
+  const CaptureReview({this.note, this.responsible = const [], this.blocker = false, this.markup});
 
   final String? note;
 
-  /// The department that should fix it; null when it is unknown.
-  final String? responsible;
+  /// The departments that should fix it; empty when it is unknown.
+  final List<String> responsible;
   final bool blocker;
 
   /// The marked-up screenshot, or null when the tester left it as it was.
@@ -79,7 +80,7 @@ class CaptureSheet extends StatefulWidget {
 
   final CaptureDraft draft;
 
-  /// The departments offered as responsible; any other can be typed.
+  /// The departments offered as responsible; any other can be added.
   final List<String> departments;
 
   /// The list button in the header; null hides it.
@@ -102,10 +103,10 @@ class CaptureSheet extends StatefulWidget {
 class _CaptureSheetState extends State<CaptureSheet> {
   late final _note = TextEditingController(text: (widget.initial ?? widget.saved)?.note);
 
-  // First read in build: "Unknown" comes from the screen's language.
-  late final _responsible = TextEditingController(
-    text: QaStrings.of(context).responsibleName((widget.initial ?? widget.saved)?.responsible),
-  )..addListener(() => setState(() {}));
+  /// The checkboxes: the departments offered, then those the tester adds.
+  late List<String> _departments;
+  late final Set<String> _ticked;
+  final _otherDepartment = TextEditingController();
   final _scroll = ScrollController();
   late bool _blocker = (widget.initial ?? widget.saved)?.blocker ?? false;
   late MarkupResult? _markup = widget.initial?.markup;
@@ -115,7 +116,11 @@ class _CaptureSheetState extends State<CaptureSheet> {
   @override
   void initState() {
     super.initState();
+    final responsible = (widget.initial ?? widget.saved)?.responsible ?? const [];
+    _departments = departmentNames([...widget.departments.map(QaStrings.namedDepartment).nonNulls, ...responsible]);
+    _ticked = responsible.map(_listed).toSet();
     _note.addListener(() => setState(() {}));
+    _otherDepartment.addListener(() => setState(() {}));
     _scroll.addListener(() {
       final scrolled = _scroll.hasClients && _scroll.offset > 0;
       if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
@@ -125,17 +130,40 @@ class _CaptureSheetState extends State<CaptureSheet> {
   @override
   void dispose() {
     _note.dispose();
-    _responsible.dispose();
+    _otherDepartment.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  String? get _department => QaStrings.namedDepartment(_responsible.text);
+  /// [department] as its checkbox names it, when it has one.
+  String _listed(String department) =>
+      _departments.firstWhere((d) => sameDepartment(d, department), orElse: () => department);
 
-  /// Typed out, not one of the list that is a tap away.
-  bool get _typedDepartment {
-    final name = _department?.toLowerCase();
-    return name != null && !widget.departments.any((d) => d.toLowerCase() == name);
+  /// The ticked departments, in the order shown, and one typed but not added
+  /// yet: saving must not lose it.
+  List<String> get _responsible {
+    final typed = QaStrings.namedDepartment(_otherDepartment.text);
+    return departmentNames([..._departments.where(_ticked.contains), if (typed != null) _listed(typed)]);
+  }
+
+  /// One was typed out, not only ticked on the list that is a tap away.
+  bool get _typedDepartment =>
+      _responsible.any((name) => !widget.departments.any((department) => sameDepartment(department, name)));
+
+  void _toggleDepartment(String department) => setState(() {
+    if (!_ticked.remove(department)) _ticked.add(department);
+  });
+
+  /// Gives the typed department a ticked checkbox, or ticks the one it has.
+  void _addDepartment() {
+    final typed = QaStrings.namedDepartment(_otherDepartment.text);
+    if (typed != null) {
+      final department = _listed(typed);
+      _departments = departmentNames([..._departments, department]);
+      _ticked.add(department);
+    }
+    // Its listener rebuilds the sheet.
+    _otherDepartment.clear();
   }
 
   bool get _hasText => _note.text.trim().isNotEmpty;
@@ -148,14 +176,14 @@ class _CaptureSheetState extends State<CaptureSheet> {
     final saved = widget.saved;
     if (saved == null) return _hasText || _typedDepartment || _markup != null;
     return _note.text.trim() != (saved.note ?? '') ||
-        _department != saved.responsible ||
+        !sameDepartments(_responsible, saved.responsible) ||
         _blocker != saved.blocker ||
         _markup != null;
   }
 
   void _save() =>
       Navigator.of(context)
-          .pop(CaptureReview(note: _note.text, responsible: _department, blocker: _blocker, markup: _markup));
+          .pop(CaptureReview(note: _note.text, responsible: _responsible, blocker: _blocker, markup: _markup));
 
   /// Opens the editor on the screenshot as captured, with the marks made so
   /// far, so they can still be undone.
@@ -324,16 +352,16 @@ class _CaptureSheetState extends State<CaptureSheet> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      DepartmentField(
-                        controller: _responsible,
-                        departments: widget.departments,
-                        label: strings.responsible,
-                        unset: strings.unknownDepartment,
-                        helper: strings.responsibleHelper,
-                        textInputAction: TextInputAction.done,
-                      ),
-                      const SizedBox(height: 16),
+                      // Above the checkboxes, which would push it out of sight.
                       _BlockerRow(value: _blocker, onChanged: (v) => setState(() => _blocker = v)),
+                      const SizedBox(height: 16),
+                      ResponsibleField(
+                        departments: _departments,
+                        ticked: _ticked,
+                        onToggle: _toggleDepartment,
+                        other: _otherDepartment,
+                        onAdd: _addDepartment,
+                      ),
                     ],
                   ),
                 ),

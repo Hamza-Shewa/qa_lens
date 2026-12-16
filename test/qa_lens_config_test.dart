@@ -25,8 +25,8 @@ void main() {
     expect(const QaLensConfig().redact, isTrue);
   });
 
-  test('the report departments are UAT, QA, Backend and FrontEnd unless the app gives its own', () {
-    expect(const QaLensConfig().reportDepartments, ['UAT', 'QA', 'Backend', 'FrontEnd']);
+  test('the report departments are UAT, QA, Backend, FrontEnd and UI/UX unless the app gives its own', () {
+    expect(const QaLensConfig().reportDepartments, ['UAT', 'QA', 'Backend', 'FrontEnd', 'UI/UX']);
     expect(const QaLensConfig(reportDepartments: ['QA', 'Mobile']).reportDepartments, ['QA', 'Mobile']);
     expect(const QaLensConfig(reportDepartments: ['QA']), isNot(const QaLensConfig()));
     expect(QaLens(reportDepartments: const ['Mobile'], child: const SizedBox()).config.reportDepartments, ['Mobile']);

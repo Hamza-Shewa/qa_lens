@@ -12,8 +12,6 @@ class DepartmentField extends StatelessWidget {
     required this.controller,
     required this.departments,
     required this.label,
-    this.helper,
-    this.unset,
     this.textInputAction,
     this.next,
   });
@@ -23,11 +21,6 @@ class DepartmentField extends StatelessWidget {
   /// The suggestions, in this order. Without any, the field is only typed in.
   final List<String> departments;
   final String label;
-  final String? helper;
-
-  /// The value that stands for no department, such as "Unknown". It is offered
-  /// first, and it is selected on focus so that typing replaces it.
-  final String? unset;
   final TextInputAction? textInputAction;
 
   /// Where the keyboard's action goes. Left to itself it would stop at this
@@ -47,43 +40,24 @@ class DepartmentField extends StatelessWidget {
     );
   }
 
-  Widget _field(BuildContext context, QaStrings strings, TextDirection screen, TextEditingValue value) {
-    final next = this.next;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      // Not onTap: a screen reader focuses the field without one. It places its
-      // cursor as it gains focus, so select after that.
-      onFocusChange: (focused) {
-        if (focused) WidgetsBinding.instance.addPostFrameCallback((_) => _selectUnset(context));
-      },
-      child: TextField(
-        controller: controller,
-        onEditingComplete: next?.requestFocus,
-        // An Arabic department reads right to left on an English screen too,
-        // but stays under its label, away from the arrow.
-        textDirection: textDirectionOf(value.text) ?? screen,
-        textAlign: _startOf(screen),
-        textCapitalization: TextCapitalization.words,
-        textInputAction: textInputAction,
-        maxLength: maxLength,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: strings.departmentHint,
-          helperText: helper,
-          helperMaxLines: 2,
-          // The limit is a guard, not something to count down to.
-          counterText: '',
-          suffixIcon: departments.isEmpty ? null : _menu(context, strings, value.text.trim()),
-        ),
-      ),
-    );
-  }
-
-  void _selectUnset(BuildContext context) {
-    if (!context.mounted || controller.text != unset) return;
-    controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
-  }
+  Widget _field(BuildContext context, QaStrings strings, TextDirection screen, TextEditingValue value) => TextField(
+    controller: controller,
+    onEditingComplete: next?.requestFocus,
+    // An Arabic department reads right to left on an English screen too,
+    // but stays under its label, away from the arrow.
+    textDirection: textDirectionOf(value.text) ?? screen,
+    textAlign: _startOf(screen),
+    textCapitalization: TextCapitalization.words,
+    textInputAction: textInputAction,
+    maxLength: maxLength,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: strings.departmentHint,
+      // The limit is a guard, not something to count down to.
+      counterText: '',
+      suffixIcon: departments.isEmpty ? null : _menu(context, strings, value.text.trim()),
+    ),
+  );
 
   static TextAlign _startOf(TextDirection screen) => screen == TextDirection.rtl ? TextAlign.right : TextAlign.left;
 
@@ -97,7 +71,7 @@ class DepartmentField extends StatelessWidget {
       selection: TextSelection.collapsed(offset: picked.length),
     ),
     itemBuilder: (context) => [
-      for (final department in [?unset, ...departments])
+      for (final department in departments)
         PopupMenuItem(
           value: department,
           child: Semantics(

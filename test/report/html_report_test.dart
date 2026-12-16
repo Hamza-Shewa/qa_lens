@@ -200,13 +200,19 @@ void main() {
     expect(page, contains('<div><dt>To</dt><dd><bdi>يونس &lt;b&gt;</bdi> · <bdi>Backend</bdi></dd></div>'));
   });
 
-  test('the responsible department is in the contents and with the capture, escaped, in its own direction', () async {
-    final entry = ReportEntry(rejectedEntry.capture.copyWith(responsible: 'الخلفية <b>'));
-    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [entry]);
+  test(
+    'the responsible departments are in the contents and with the capture, escaped, each in its own direction',
+    () async {
+      final entry = ReportEntry(rejectedEntry.capture.copyWith(responsible: ['الخلفية <b>', 'FrontEnd']));
+      final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [entry]);
 
-    expect(page, contains('<span class="chip who">Responsible: <bdi>الخلفية &lt;b&gt;</bdi></span>'));
-    expect(page, contains('<dt>Responsible</dt><dd><bdi>الخلفية &lt;b&gt;</bdi></dd>'));
-  });
+      expect(
+        page,
+        contains('<span class="chip who">Responsible: <bdi>الخلفية &lt;b&gt;</bdi> · <bdi>FrontEnd</bdi></span>'),
+      );
+      expect(page, contains('<dt>Responsible</dt><dd><bdi>الخلفية &lt;b&gt;</bdi> · <bdi>FrontEnd</bdi></dd>'));
+    },
+  );
 
   test('a capture with nobody named says Unknown, in the language of the report', () async {
     expect(await html(), contains('<dt>Responsible</dt><dd><bdi>Unknown</bdi></dd>'));

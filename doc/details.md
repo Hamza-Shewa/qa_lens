@@ -4,9 +4,9 @@ The [README](../README.md) covers setup. This page is the reference: every optio
 
 ## Using it
 
-- **Capture.** Tap the floating button. The sheet shows the route, screenshot, calls, layout issues and errors. Tap the **HTTP calls** row to look through the calls before saving. Add a note, name the department **Responsible** for fixing it (Unknown until you do), and switch **Blocker** on if needed (off by default).
+- **Capture.** Tap the floating button. The sheet shows the route, screenshot, calls, layout issues and errors. Tap the **HTTP calls** row to look through the calls before saving. Add a note, tick every department that may be **Responsible** for fixing it (none ticked is Unknown), and switch **Blocker** on if needed (off by default).
 - **Note direction.** A note follows its first letter: Arabic reads right to left, English left to right, whatever the language of the screen.
-- **Departments.** Type any department, or pick one with the arrow: the app's own (`reportDepartments`), then those typed as Responsible on the saved captures.
+- **Departments.** The ones on offer are the app's own (`reportDepartments`), then those typed as Responsible on the saved captures. Responsible has a checkbox for each, and a field under them to add another; a report's From and To take one each, typed or picked with the arrow.
 - **Mark-up.** Tap **Mark up** under the screenshot.
   - Tools: pen, boxes, arrows, and **Hide**, which covers personal data with a solid black box. The pixels under it are not kept (a blur could be reversed).
   - Four colours (red by default), Undo and Clear.
@@ -31,7 +31,7 @@ The [README](../README.md) covers setup. This page is the reference: every optio
 | `projectPackages` | from the app | Your package names, to tell your widgets from dependencies' when locating a layout error. Rarely needed. |
 | `showButton` | `true` | Hide the button and trigger captures yourself. |
 | `responseRules` | none | Read a call's real result from its body (below). |
-| `reportDepartments` | UAT, QA, Backend, FrontEnd | The departments to suggest, in this order, for Responsible and for a report's From and To. Any other can be typed. Must not be empty. |
+| `reportDepartments` | UAT, QA, Backend, FrontEnd, UI/UX | The departments to suggest, in this order, for Responsible and for a report's From and To. Any other can be typed. Must not be empty. |
 | `locale` | device | English or Arabic, with full right-to-left layout. |
 
 Changing an option while the app runs (from remote config, say) applies to the next capture.
@@ -105,7 +105,7 @@ QaLens(
 
 Both list blockers first, then the newest captures.
 
-- **PDF.** A cover with app, version, build mode, device, From and To, redaction state, totals and a contents table. The PDF's author is the From name. Then a page per capture: screenshot, note, responsible department, device, calls, failed calls with request and response, layout issues and errors.
+- **PDF.** A cover with app, version, build mode, device, From and To, redaction state, totals and a contents table. The PDF's author is the From name. Then a page per capture: screenshot, note, responsible departments, device, calls, failed calls with request and response, layout issues and errors.
   - Bodies over 40 lines are shortened.
   - Arabic is shaped and set right to left when a line starts with Arabic, and uses the Arabic font in bodies.
   - Characters no bundled font has (emoji, CJK, most symbols) show as `?`.
