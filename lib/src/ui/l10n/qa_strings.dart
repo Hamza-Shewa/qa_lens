@@ -111,6 +111,9 @@ abstract class QaStrings {
   String get discardMarkupOnlyBody;
   String get discardNoteAndMarkupBody;
 
+  /// The same question when a department was typed, with or without the rest.
+  String get discardEntriesBody;
+
   // Editing a saved capture: the sheet's title and the detail page's button.
   String get editCapture;
   String get saveChanges;
@@ -427,6 +430,8 @@ class QaStringsEn extends QaStrings {
   String get discardMarkupOnlyBody => 'Your mark-up on the screenshot will be lost.';
   @override
   String get discardNoteAndMarkupBody => 'Your note and your mark-up on the screenshot will be lost.';
+  @override
+  String get discardEntriesBody => 'What you entered for this capture will be lost.';
 
   @override
   String get editCapture => 'Edit capture';
@@ -918,6 +923,8 @@ class QaStringsAr extends QaStrings {
   String get discardMarkupOnlyBody => 'ستُفقد تعديلاتك على لقطة الشاشة.';
   @override
   String get discardNoteAndMarkupBody => 'ستُفقد ملاحظتك وتعديلاتك على لقطة الشاشة.';
+  @override
+  String get discardEntriesBody => 'سيُفقد ما أدخلته لهذه اللقطة.';
 
   @override
   String get editCapture => 'تعديل اللقطة';

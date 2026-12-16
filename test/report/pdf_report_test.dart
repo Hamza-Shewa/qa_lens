@@ -276,6 +276,26 @@ void main() {
     expect(await textOf(english()), contains('Responsible: Unknown'));
   });
 
+  for (final strings in const [QaStringsEn(), QaStringsAr()]) {
+    test('a long Latin department reads in order in the ${strings.direction.name} contents', () async {
+      const words = ['Core', 'Banking', 'Integrations', 'Payments', 'Desk'];
+      final capture = rejectedEntry.capture.copyWith(responsible: words.join(' '));
+      final report = PdfReport(strings: strings, fonts: fonts, shrink: (png, _) async => png, compress: false);
+      final runs = await pdfRunsAt(await report.document(info, [ReportEntry(capture)]));
+
+      // The contents are drawn before the capture's own page.
+      final drawn = [for (final word in words) runs.firstWhere((r) => r.text == word)];
+      for (var i = 1; i < drawn.length; i++) {
+        final (before, after) = (drawn[i - 1], drawn[i]);
+        expect(
+          after.y < before.y || (after.y == before.y && after.x > before.x),
+          isTrue,
+          reason: '"${after.text}" follows "${before.text}", on its line or below',
+        );
+      }
+    });
+  }
+
   test('every total on the cover has its label, the longest included', () async {
     final text = await textOf(english());
 

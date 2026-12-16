@@ -239,7 +239,8 @@ class PdfReport {
           children: [
             if (c.blocker) _blockerChip(),
             _chipBox(
-              '${strings.responsible}: ${strings.responsibleName(c.responsible)}',
+              '${strings.responsible}:',
+              value: strings.responsibleName(c.responsible),
               size: 8,
               text: _colors.text,
               tint: _colors.sunken,
@@ -727,8 +728,11 @@ class PdfReport {
     );
   }
 
+  /// [value] follows [label] as text of its own: a long Latin one on the
+  /// Arabic report would otherwise wrap from its end. See [_lines].
   pw.Widget _chipBox(
     String label, {
+    String? value,
     required double size,
     required ui.Color text,
     required ui.Color tint,
@@ -740,11 +744,15 @@ class PdfReport {
       border: outlined ? pw.Border.all(color: _pdf(text), width: 0.6) : null,
       borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
     ),
-    child: _lines(
-      label,
-      style: _style(size, bold: true, color: text),
-      arabic: _style(size, bold: true, color: text, arabicFirst: true),
-    ),
+    child: value == null
+        ? _chipText(label, size, text)
+        : pw.Wrap(spacing: size / 4, children: [_chipText(label, size, text), _chipText(value, size, text)]),
+  );
+
+  pw.Widget _chipText(String label, double size, ui.Color color) => _lines(
+    label,
+    style: _style(size, bold: true, color: color),
+    arabic: _style(size, bold: true, color: color, arabicFirst: true),
   );
 
   pw.Widget _tag(String text) => pw.Container(

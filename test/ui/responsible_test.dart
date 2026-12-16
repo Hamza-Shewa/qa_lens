@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
@@ -110,6 +111,49 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a screen reader opening the field selects Unknown too, so typing replaces it', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openSheet(tester);
+    await tester.ensureVisible(field());
+    await tester.pumpAndSettle();
+
+    // Activates the field the way TalkBack and VoiceOver do: no pointer.
+    final node = tester.getSemantics(find.descendant(of: field(), matching: find.byType(EditableText)));
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(field()).controller!.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 'Unknown'.length),
+    );
+    semantics.dispose();
+    await unmount(tester);
+  });
+
+  testWidgets('a name is cut at 40 characters', (tester) async {
+    await openSheet(tester);
+    await tester.enterText(field(), 'a' * 41);
+    expect(typed(tester), 'a' * 40);
+    await unmount(tester);
+  });
+
+  testWidgets('closing a new capture asks before dropping a typed department, not a picked one', (tester) async {
+    await openSheet(tester);
+    await tester.enterText(field(), 'Core Banking');
+    await tapAndSettle(tester, find.byTooltip('Close'));
+    expect(find.text('Discard this capture?'), findsOneWidget);
+    expect(find.text('What you entered for this capture will be lost.'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Keep editing'));
+    expect(typed(tester), 'Core Banking');
+
+    await tapAndSettle(tester, arrow());
+    await tapAndSettle(tester, find.text('Backend'));
+    await tapAndSettle(tester, find.byTooltip('Close'));
+    expect(find.text('Discard this capture?'), findsNothing);
+    expect(find.text('New capture'), findsNothing);
+    await unmount(tester);
+  });
+
   testWidgets("a department is picked from the app's list, and the menu marks it", (tester) async {
     await openSheet(tester);
 
@@ -124,6 +168,8 @@ void main() {
     final backend = find.widgetWithText(PopupMenuItem<String>, 'Backend');
     expect(find.descendant(of: backend, matching: find.byIcon(Icons.check)), findsOneWidget);
     expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(tester.getSemantics(find.text('Backend').last), isSemantics(label: 'Backend', isSelected: true));
+    expect(tester.getSemantics(find.text('UAT')), isSemantics(label: 'UAT', isSelected: false));
     await tapAndSettle(tester, find.text('UAT'));
 
     await tapAndSettle(tester, find.text('Save capture'));

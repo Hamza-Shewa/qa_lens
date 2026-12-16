@@ -36,6 +36,8 @@ class _ReportPartiesDialogState extends State<ReportPartiesDialog> {
   late final _fromDepartment = TextEditingController(text: widget.initial?.from.department);
   late final _toDepartment = TextEditingController(text: widget.initial?.to.department);
 
+  final _toNameFocus = FocusNode();
+
   late final _fields = [_fromName, _fromDepartment, _toName, _toDepartment];
 
   @override
@@ -54,6 +56,7 @@ class _ReportPartiesDialogState extends State<ReportPartiesDialog> {
     for (final field in _fields) {
       field.dispose();
     }
+    _toNameFocus.dispose();
     super.dispose();
   }
 
@@ -85,11 +88,13 @@ class _ReportPartiesDialogState extends State<ReportPartiesDialog> {
             department: _fromDepartment,
             departments: widget.departments,
             lastAction: TextInputAction.next,
+            next: _toNameFocus,
           ),
           const SizedBox(height: 24),
           _PartyFields(
             title: strings.reportTo,
             name: _toName,
+            nameFocus: _toNameFocus,
             department: _toDepartment,
             departments: widget.departments,
             lastAction: TextInputAction.done,
@@ -115,6 +120,8 @@ class _PartyFields extends StatelessWidget {
     required this.department,
     required this.departments,
     required this.lastAction,
+    this.nameFocus,
+    this.next,
   });
 
   final String title;
@@ -124,6 +131,10 @@ class _PartyFields extends StatelessWidget {
 
   /// The keyboard's action on the department, the last field here.
   final TextInputAction lastAction;
+  final FocusNode? nameFocus;
+
+  /// The field after the department, if any.
+  final FocusNode? next;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +150,7 @@ class _PartyFields extends StatelessWidget {
         const SizedBox(height: 8),
         TextField(
           controller: name,
+          focusNode: nameFocus,
           // An Arabic name reads right to left on an English screen too.
           textDirection: textDirectionOf(name.text) ?? Directionality.of(context),
           textCapitalization: TextCapitalization.words,
@@ -152,6 +164,7 @@ class _PartyFields extends StatelessWidget {
           departments: departments,
           label: strings.partyDepartment,
           textInputAction: lastAction,
+          next: next,
         ),
       ],
     );

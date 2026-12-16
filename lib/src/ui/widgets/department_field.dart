@@ -15,6 +15,7 @@ class DepartmentField extends StatelessWidget {
     this.helper,
     this.unset,
     this.textInputAction,
+    this.next,
   });
 
   final TextEditingController controller;
@@ -25,9 +26,13 @@ class DepartmentField extends StatelessWidget {
   final String? helper;
 
   /// The value that stands for no department, such as "Unknown". It is offered
-  /// first, and a tap selects it so that typing replaces it.
+  /// first, and it is selected on focus so that typing replaces it.
   final String? unset;
   final TextInputAction? textInputAction;
+
+  /// Where the keyboard's action goes. Left to itself it would stop at this
+  /// field's own arrow, and the keyboard would close.
+  final FocusNode? next;
 
   /// Long enough for a team's full name, short enough for a chip.
   static const maxLength = 40;
@@ -38,9 +43,23 @@ class DepartmentField extends StatelessWidget {
     final screen = Directionality.of(context);
     return ValueListenableBuilder(
       valueListenable: controller,
-      builder: (context, value, _) => TextField(
+      builder: (context, value, _) => _field(context, strings, screen, value),
+    );
+  }
+
+  Widget _field(BuildContext context, QaStrings strings, TextDirection screen, TextEditingValue value) {
+    final next = this.next;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      // Not onTap: a screen reader focuses the field without one. It places its
+      // cursor as it gains focus, so select after that.
+      onFocusChange: (focused) {
+        if (focused) WidgetsBinding.instance.addPostFrameCallback((_) => _selectUnset(context));
+      },
+      child: TextField(
         controller: controller,
-        onTap: value.text == unset ? _selectAll : null,
+        onEditingComplete: next?.requestFocus,
         // An Arabic department reads right to left on an English screen too,
         // but stays under its label, away from the arrow.
         textDirection: textDirectionOf(value.text) ?? screen,
@@ -61,7 +80,10 @@ class DepartmentField extends StatelessWidget {
     );
   }
 
-  void _selectAll() => controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+  void _selectUnset(BuildContext context) {
+    if (!context.mounted || controller.text != unset) return;
+    controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+  }
 
   static TextAlign _startOf(TextDirection screen) => screen == TextDirection.rtl ? TextAlign.right : TextAlign.left;
 

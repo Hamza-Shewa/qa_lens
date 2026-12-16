@@ -471,6 +471,27 @@ void main() {
       expect((await tester.runAsync(controller.lastReportParties))!.to, typed);
     });
 
+    testWidgets('the keyboard goes from field to field, past the arrow of From', (tester) async {
+      await pump(tester, config: onePdf);
+      await tester.tap(find.text('Generate PDF report'));
+      await tester.pumpAndSettle();
+      bool focused(Finder field) => tester
+          .state<EditableTextState>(find.descendant(of: field, matching: find.byType(EditableText)))
+          .widget
+          .focusNode
+          .hasFocus;
+
+      await tester.showKeyboard(name(0));
+      for (final next in [department(0), name(1), department(1)]) {
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(focused(next), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+      expect(tester.widget<TextField>(department(0)).textInputAction, TextInputAction.next);
+      expect(tester.widget<TextField>(department(1)).textInputAction, TextInputAction.done);
+    });
+
     testWidgets('Cancel builds nothing', (tester) async {
       await pump(tester, config: onePdf);
       await tester.tap(find.text('Generate PDF report'));

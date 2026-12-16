@@ -132,14 +132,21 @@ class _CaptureSheetState extends State<CaptureSheet> {
 
   String? get _department => QaStrings.namedDepartment(_responsible.text);
 
+  /// Typed out, not one of the list that is a tap away.
+  bool get _typedDepartment {
+    final name = _department?.toLowerCase();
+    return name != null && !widget.departments.any((d) => d.toLowerCase() == name);
+  }
+
   bool get _hasText => _note.text.trim().isNotEmpty;
 
-  /// Something the tester would lose by leaving: a note or a mark-up, or
-  /// when editing, anything that differs from what is saved. On a new capture
-  /// Responsible, like Blocker, is one tap to set again and is not asked about.
+  /// Something the tester would lose by leaving: a note, a typed department
+  /// or a mark-up, or when editing, anything that differs from what is saved.
+  /// On a new capture a department from the list, like Blocker, is quick to
+  /// set again and is not asked about.
   bool get _dirty {
     final saved = widget.saved;
-    if (saved == null) return _hasText || _markup != null;
+    if (saved == null) return _hasText || _typedDepartment || _markup != null;
     return _note.text.trim() != (saved.note ?? '') ||
         _department != saved.responsible ||
         _blocker != saved.blocker ||
@@ -190,6 +197,8 @@ class _CaptureSheetState extends State<CaptureSheet> {
         content: Text(
           widget.saved != null
               ? strings.discardChangesBody
+              : _typedDepartment
+              ? strings.discardEntriesBody
               : !_hasText
               ? strings.discardMarkupOnlyBody
               : _markup != null
