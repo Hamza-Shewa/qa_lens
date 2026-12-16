@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.0
 
 - **Responsible** takes more than one department: tick every one that may have to fix the issue (Backend and FrontEnd, say), or none to leave it **Unknown**. One that is not listed is typed under the checkboxes, gets a ticked box of its own, and is offered again on the next captures. The capture, the list and both reports show them all. Captures saved by 0.5.0 still load.
 - **Blocker** is now above Responsible in the capture sheet, so that the checkboxes do not push it out of sight.
