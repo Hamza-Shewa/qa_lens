@@ -16,6 +16,7 @@ Capture sample() => Capture(
     darkMode: true,
   ),
   note: 'الزر لا يعمل',
+  responsible: 'Backend',
   blocker: true,
   hiddenImageCalls: 3,
   hasScreenshot: true,
@@ -55,12 +56,32 @@ void main() {
     expect(restored.toJson(), original.toJson());
     expect(restored.route.display, '/ads/7?tab=info');
     expect(restored.note, 'الزر لا يعمل');
+    expect(restored.responsible, 'Backend');
     expect(restored.blocker, isTrue);
     expect(restored.calls.first.duration, const Duration(milliseconds: 412));
     expect(restored.layoutIssues.single.kind, LayoutIssueKind.overflow);
     expect(restored.environment.screen, '1080×2400 @2.6x');
     expect(restored.environment.locale, 'ar-LY');
     expect(restored.environment.darkMode, isTrue);
+  });
+
+  test('a capture saved before there was a responsible department still loads, with none', () {
+    final json = sample().toJson()..remove('responsible');
+
+    expect(Capture.fromJson(json).responsible, isNull);
+  });
+
+  test('a review trims the responsible department, and a blank one removes it', () {
+    Capture reviewed(String? responsible) => sample().reviewed(note: 'n', responsible: responsible, blocker: false);
+
+    expect(reviewed(' Core Banking ').responsible, 'Core Banking');
+    expect(reviewed('  ').responsible, isNull);
+    expect(reviewed(null).responsible, isNull);
+  });
+
+  test('changing the cause of a call or the note keeps the responsible department', () {
+    expect(sample().withCallCause(1, QaIssueOrigin.app).responsible, 'Backend');
+    expect(sample().copyWith(note: 'other').responsible, 'Backend');
   });
 
   test('a call with a 4xx/5xx status or an error counts as failed', () {

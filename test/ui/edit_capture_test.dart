@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String typed(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+  String typed(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
 
   testWidgets('the sheet opens with what was saved, and saving changes it in place', (tester) async {
     await openDetail(tester);
@@ -88,7 +88,7 @@ void main() {
     expect(typed(tester), 'Price shows 0');
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
-    await tester.enterText(find.byType(TextField), 'Price shows -1');
+    await tester.enterText(find.byType(TextField).first, 'Price shows -1');
     await tapAndSettle(tester, find.byType(Switch));
     await tapAndSettle(tester, find.text('Save changes'));
 
@@ -105,7 +105,7 @@ void main() {
     await openDetail(tester);
     await tapAndSettle(tester, find.byTooltip('Edit capture'));
 
-    await tester.enterText(find.byType(TextField), '  ');
+    await tester.enterText(find.byType(TextField).first, '  ');
     await tapAndSettle(tester, find.text('Save changes'));
 
     expect((await stored('login')).note, isNull);
@@ -126,8 +126,8 @@ void main() {
   });
 
   for (final (name, change) in <(String, Future<void> Function(WidgetTester))>[
-    ('the note', (tester) => tester.enterText(find.byType(TextField), 'Other')),
-    ('a removed note', (tester) => tester.enterText(find.byType(TextField), '')),
+    ('the note', (tester) => tester.enterText(find.byType(TextField).first, 'Other')),
+    ('a removed note', (tester) => tester.enterText(find.byType(TextField).first, '')),
     ('the blocker flag', (tester) => tester.tap(find.byType(Switch))),
   ]) {
     testWidgets('leaving after changing $name asks first, and discarding keeps what was saved', (tester) async {
@@ -151,7 +151,7 @@ void main() {
   testWidgets('when saving fails the sheet comes back with the changes, and a retry saves them', (tester) async {
     await openDetail(tester);
     await tapAndSettle(tester, find.byTooltip('Edit capture'));
-    await tester.enterText(find.byType(TextField), 'Price shows -1');
+    await tester.enterText(find.byType(TextField).first, 'Price shows -1');
     repository.failSave = true;
 
     await tapAndSettle(tester, find.text('Save changes'));
@@ -193,7 +193,7 @@ void main() {
   testWidgets('deleting after an edit and undoing brings back the edited capture', (tester) async {
     await openDetail(tester);
     await tapAndSettle(tester, find.byTooltip('Edit capture'));
-    await tester.enterText(find.byType(TextField), 'Price shows -1');
+    await tester.enterText(find.byType(TextField).first, 'Price shows -1');
     await tapAndSettle(tester, find.text('Save changes'));
 
     await tapAndSettle(tester, find.byTooltip('Delete capture'));
@@ -214,7 +214,9 @@ void main() {
     // The English note inside it still reads left to right.
     expect(
       tester
-          .state<EditableTextState>(find.descendant(of: find.byType(TextField), matching: find.byType(EditableText)))
+          .state<EditableTextState>(
+            find.descendant(of: find.byType(TextField).first, matching: find.byType(EditableText)),
+          )
           .renderEditable
           .textDirection,
       TextDirection.ltr,
@@ -225,7 +227,7 @@ void main() {
   testWidgets('the list keeps one screenshot per capture, however often it is edited', (tester) async {
     await openDetail(tester, png: Uint8List.fromList([1, 2, 3]));
     for (var i = 0; i < 3; i++) {
-      await controller.update(controller.captures.last, note: 'Edit $i', blocker: false);
+      await controller.update(controller.captures.last, note: 'Edit $i', responsible: null, blocker: false);
       await tester.pumpAndSettle();
     }
 

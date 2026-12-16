@@ -238,6 +238,12 @@ class PdfReport {
           crossAxisAlignment: pw.WrapCrossAlignment.center,
           children: [
             if (c.blocker) _blockerChip(),
+            _chipBox(
+              '${strings.responsible}: ${strings.responsibleName(c.responsible)}',
+              size: 8,
+              text: _colors.text,
+              tint: _colors.sunken,
+            ),
             if (failed > 0) pw.Text(strings.failed(failed), style: _style(9, bold: true, color: _colors.status5xx)),
             if (dups > 0)
               pw.Text('· ${strings.duplicatesFlag(dups)}', style: _style(9, bold: true, color: _colors.status4xx)),
@@ -371,6 +377,9 @@ class PdfReport {
           pw.Text(strings.noNote, style: _style(11, color: _colors.muted))
         else
           _text(_fitNote(note), 11.5),
+        pw.SizedBox(height: 14),
+        _label(strings.responsible),
+        _text(strings.responsibleName(c.responsible), 11.5),
         pw.SizedBox(height: 14),
         _label(strings.summary),
         for (final (line, color) in summary)

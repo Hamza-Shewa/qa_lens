@@ -196,8 +196,24 @@ void main() {
       [rejectedEntry],
     );
 
-    expect(page, contains('<div><dt>From</dt><dd><bdi>Ramzi</bdi> · QA</dd></div>'));
-    expect(page, contains('<div><dt>To</dt><dd><bdi>يونس &lt;b&gt;</bdi> · Backend</dd></div>'));
+    expect(page, contains('<div><dt>From</dt><dd><bdi>Ramzi</bdi> · <bdi>QA</bdi></dd></div>'));
+    expect(page, contains('<div><dt>To</dt><dd><bdi>يونس &lt;b&gt;</bdi> · <bdi>Backend</bdi></dd></div>'));
+  });
+
+  test('the responsible department is in the contents and with the capture, escaped, in its own direction', () async {
+    final entry = ReportEntry(rejectedEntry.capture.copyWith(responsible: 'الخلفية <b>'));
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [entry]);
+
+    expect(page, contains('<span class="chip who">Responsible: <bdi>الخلفية &lt;b&gt;</bdi></span>'));
+    expect(page, contains('<dt>Responsible</dt><dd><bdi>الخلفية &lt;b&gt;</bdi></dd>'));
+  });
+
+  test('a capture with nobody named says Unknown, in the language of the report', () async {
+    expect(await html(), contains('<dt>Responsible</dt><dd><bdi>Unknown</bdi></dd>'));
+    expect(
+      await html(strings: const QaStringsAr()),
+      contains('<span class="chip who">القسم المسؤول: <bdi>غير معروف</bdi></span>'),
+    );
   });
 
   test('without From and To the header has neither line', () async {

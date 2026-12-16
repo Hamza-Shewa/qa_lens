@@ -59,7 +59,7 @@ class ReportRun extends ChangeNotifier {
         final controller = service.controller;
         final initial = parties ?? await controller.lastReportParties();
         if (!context.mounted) return false;
-        given = await askReportParties(context, departments: controller.config.reportDepartments, initial: initial);
+        given = await askReportParties(context, departments: controller.departments, initial: initial);
         if (given == null) return false;
         unawaited(controller.rememberReportParties(given));
       } finally {

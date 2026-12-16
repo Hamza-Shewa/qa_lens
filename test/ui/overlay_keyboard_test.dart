@@ -38,12 +38,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  String note(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+  String note(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField).first).controller!.text;
 
   for (final (locale, typed) in [('en', 'Abc'), ('ar', 'Abc'), ('ar', 'نص'), ('en', 'نص')]) {
     testWidgets('in "$locale", the backspace key deletes the last letter of "$typed"', (tester) async {
       await openSheet(tester, locale);
-      await tester.enterText(find.byType(TextField), typed);
+      await tester.enterText(find.byType(TextField).first, typed);
       await tester.pump();
 
       await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('arrow keys, forward delete and select all work in the note', (tester) async {
     await openSheet(tester, 'en');
-    await tester.enterText(find.byType(TextField), 'Abc');
+    await tester.enterText(find.byType(TextField).first, 'Abc');
     await tester.pump();
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);

@@ -42,7 +42,7 @@ void main() {
         home: const Scaffold(),
       ),
     );
-    unawaited(navigator.currentState!.push(captureSheetRoute(navigator.currentContext!, draft)));
+    unawaited(navigator.currentState!.push(captureSheetRoute(navigator.currentContext!, draft, departments: const [])));
     await tester.pumpAndSettle();
   }
 
@@ -53,7 +53,7 @@ void main() {
 
   testWidgets('the calls open from the sheet, and going back keeps the note', (tester) async {
     await pumpSheet(tester, draft(calls: calls));
-    await tester.enterText(find.byType(TextField), 'Payment fails');
+    await tester.enterText(find.byType(TextField).first, 'Payment fails');
 
     await tapAndSettle(tester, find.text('2 HTTP calls'));
 
@@ -66,7 +66,7 @@ void main() {
 
     await tapAndSettle(tester, find.byType(BackButton));
     expect(find.byType(CallsPage), findsNothing);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Payment fails');
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'Payment fails');
   });
 
   testWidgets('the row is a 48 dp button for screen readers', (tester) async {

@@ -1,3 +1,9 @@
+## Unreleased
+
+- A capture can name who is **Responsible** for it: the department that should fix it, **Unknown** until you set it, when capturing or later with the pencil. It shows on the capture, in the list, and in both reports (the contents and the capture itself). `Capture.responsible` holds it, null when unknown; captures saved before still load, as Unknown.
+- Departments can be typed, not only picked. `reportDepartments` is now a list of suggestions, for Responsible and for a report's From and To, and a department typed as Responsible is offered again on the next ones. A remembered From or To department that the app no longer lists is kept instead of asked again.
+- Breaking: `QaLensController.update` and `Capture.reviewed` need `responsible` (null for none), so that an edit cannot drop it unnoticed.
+
 ## 0.4.0
 
 - **Generate report** now asks who the report is from and to first: a name and a department for each (from Ramzi in QA to Younes in Backend). Both reports show them, the PDF on its cover and the HTML in its header, and the PDF's author is the From name. The last answer is kept on the device and filled in next time; a **Try again** after a failure does not ask again.

@@ -35,7 +35,7 @@ void main() {
   Future<void> unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
   RenderEditable editable(WidgetTester tester) =>
-      tester.state<EditableTextState>(find.byType(EditableText)).renderEditable;
+      tester.state<EditableTextState>(find.byType(EditableText).first).renderEditable;
 
   /// The direction the field lays out what was typed in.
   TextDirection fieldDirection(WidgetTester tester) => editable(tester).textDirection;
@@ -57,7 +57,7 @@ void main() {
       unawaited(controller.capture());
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), note);
+      await tester.enterText(find.byType(TextField).first, note);
       await tester.pumpAndSettle();
 
       expect(fieldDirection(tester), direction);
@@ -73,7 +73,7 @@ void main() {
       unawaited(controller.capture());
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField), '$word ');
+      await tester.enterText(find.byType(TextField).first, '$word ');
       await tester.pumpAndSettle();
 
       final afterSpace = caretX(tester, word.length + 1);
@@ -89,9 +89,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(fieldDirection(tester), TextDirection.rtl);
 
-    await tester.enterText(find.byType(TextField), english);
+    await tester.enterText(find.byType(TextField).first, english);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '123');
+    await tester.enterText(find.byType(TextField).first, '123');
     await tester.pumpAndSettle();
 
     expect(fieldDirection(tester), TextDirection.rtl);
@@ -102,7 +102,7 @@ void main() {
     await pumpOverlay(tester, 'ar');
     unawaited(controller.capture());
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), english);
+    await tester.enterText(find.byType(TextField).first, english);
     await tester.tap(find.text('حفظ اللقطة'));
     await tester.pumpAndSettle();
 

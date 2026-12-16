@@ -162,7 +162,7 @@ void main() {
     expect(find.text('/ads'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
 
-    await tester.enterText(find.byType(TextField), 'Price shows 0');
+    await tester.enterText(find.byType(TextField).first, 'Price shows 0');
     await tester.tap(find.text('Save capture'));
     await tester.pumpAndSettle();
 
@@ -180,6 +180,8 @@ void main() {
     await tester.pumpWidget(app());
     await capture(tester);
 
+    await tester.ensureVisible(find.text('Must be fixed before release'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Must be fixed before release'));
     await tester.pump();
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
@@ -193,7 +195,7 @@ void main() {
   testWidgets('leaving with a typed note asks first; without one it does not', (tester) async {
     await tester.pumpWidget(app());
     await capture(tester);
-    await tester.enterText(find.byType(TextField), 'half a note');
+    await tester.enterText(find.byType(TextField).first, 'half a note');
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
@@ -338,7 +340,7 @@ void main() {
     appNavigator.currentState!.pushNamed('/ads');
     await tester.pumpAndSettle();
     await capture(tester);
-    await tester.enterText(find.byType(TextField), 'half a note');
+    await tester.enterText(find.byType(TextField).first, 'half a note');
 
     await swipeBack(tester, commit: false);
     expect(find.text('New capture'), findsOneWidget);

@@ -268,6 +268,14 @@ void main() {
     expect(await textOf(english()), isNot(contains('Ramzi')));
   });
 
+  test('the responsible department is in the contents and on the capture page', () async {
+    final text = await textOf(english(), [ReportEntry(rejectedEntry.capture.copyWith(responsible: 'Core Banking'))]);
+
+    expect(text, contains('Responsible: Core Banking'));
+    expect('Core Banking'.allMatches(text), hasLength(2));
+    expect(await textOf(english()), contains('Responsible: Unknown'));
+  });
+
   test('every total on the cover has its label, the longest included', () async {
     final text = await textOf(english());
 
@@ -286,12 +294,12 @@ void main() {
     // capture's title is the page it starts on.
     int startPage(int n) => int.parse(RegExp('Page (\\d+) of $pages Capture $n of 2').firstMatch(text)!.group(1)!);
 
-    expect(text, contains('1 /login/home/ads/ad 14:20 BLOCKER 1 failed ${startPage(1)}'));
+    expect(text, contains('1 /login/home/ads/ad 14:20 BLOCKER Responsible: Unknown 1 failed ${startPage(1)}'));
     expect(startPage(1), 2);
     // The blocker's 61 calls fill more than one page, so the newer capture
     // starts later than page 3: the contents must count the real pages.
     expect(startPage(2), greaterThan(3));
-    expect(text, contains('2 /login/home/profile 14:38 ${startPage(2)}'));
+    expect(text, contains('2 /login/home/profile 14:38 Responsible: Unknown ${startPage(2)}'));
     expect(text, contains('Page $pages of $pages'));
     final first = text.indexOf('Capture 1 of 2');
     expect(text.indexOf('/login/home/ads/ad', first), lessThan(text.indexOf('/login/home/profile', first)));
