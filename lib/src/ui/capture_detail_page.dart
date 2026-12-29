@@ -51,7 +51,11 @@ class CaptureDetailPage extends StatelessWidget {
         title: Text(strings.capture),
         actions: [
           if (onEdit != null)
-            IconButton(tooltip: strings.editCapture, onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
+            IconButton(
+              tooltip: strings.editCapture,
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
           IconButton(
             tooltip: strings.deleteCapture,
             onPressed: () => Navigator.pop(context, true),
@@ -64,7 +68,11 @@ class CaptureDetailPage extends StatelessWidget {
         children: [
           if (redactionDisabled || !capture.environment.redacted)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 16, end: 16, bottom: 8),
+              padding: const EdgeInsetsDirectional.only(
+                start: 16,
+                end: 16,
+                bottom: 8,
+              ),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SecretsVisibleChip(
@@ -84,24 +92,40 @@ class CaptureDetailPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (capture.blocker) ...[QaChip.blocker(context, strings.blocker), const SizedBox(height: 8)],
+                      if (capture.blocker) ...[
+                        QaChip.blocker(context, strings.blocker),
+                        const SizedBox(height: 8),
+                      ],
                       Semantics(
                         label: '${strings.route}: ${capture.route.display}',
-                        child: ExcludeSemantics(child: CodeBox(text: capture.route.display, size: 13)),
+                        child: ExcludeSemantics(
+                          child: CodeBox(text: capture.route.display, size: 13),
+                        ),
                       ),
-                      if (capture.route.location case final url? when url != capture.route.path) ...[
+                      if (capture.route.location case final url?
+                          when url != capture.route.path) ...[
                         const SizedBox(height: 4),
                         CodeBox(text: url, size: 12, color: colors.muted),
                       ],
                       const SizedBox(height: 8),
-                      Text(strings.dateTime(capture.createdAt), style: text.bodySmall),
+                      Text(
+                        strings.dateTime(capture.createdAt),
+                        style: text.bodySmall,
+                      ),
                       const SizedBox(height: 8),
                       if (note != null)
-                        SelectableText(note, textDirection: textDirectionOf(note), style: text.bodyLarge)
+                        SelectableText(
+                          note,
+                          textDirection: textDirectionOf(note),
+                          style: text.bodyLarge,
+                        )
                       else
                         Text(
                           strings.noNote,
-                          style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
+                          style: text.bodyMedium!.copyWith(
+                            color: colors.muted,
+                            fontStyle: FontStyle.italic,
+                          ),
                         ),
                       const SizedBox(height: 8),
                       QaChip.responsible(context, capture.responsible),
@@ -111,16 +135,24 @@ class CaptureDetailPage extends StatelessWidget {
               ],
             ),
           ),
-          if (!capture.environment.layoutChecks) _Notice(icon: Icons.info_outline, text: strings.layoutChecksDebugOnly),
+          if (!capture.environment.layoutChecks)
+            _Notice(
+              icon: Icons.info_outline,
+              text: strings.layoutChecksDebugOnly,
+            ),
           if (!capture.environment.networkCapture)
-            _Notice(icon: Icons.info_outline, text: strings.networkCaptureUnavailable)
+            _Notice(
+              icon: Icons.info_outline,
+              text: strings.networkCaptureUnavailable,
+            )
           else
             _Section(
               title: '${strings.httpCallsTitle} · ${capture.calls.length}',
               initiallyExpanded: failed > 0 || dups > 0,
               chips: [
                 if (failed > 0) QaChip.failed(context, strings.failed(failed)),
-                if (dups > 0) QaChip.duplicate(context, strings.possibleDuplicates(dups)),
+                if (dups > 0)
+                  QaChip.duplicate(context, strings.possibleDuplicates(dups)),
               ],
               children: [
                 for (final (i, call) in capture.calls.indexed) ...[
@@ -135,20 +167,28 @@ class CaptureDetailPage extends StatelessWidget {
                   ),
                 ],
                 if (capture.hiddenImageCalls > 0)
-                  _Notice(icon: Icons.image_outlined, text: strings.imageRequests(capture.hiddenImageCalls)),
+                  _Notice(
+                    icon: Icons.image_outlined,
+                    text: strings.imageRequests(capture.hiddenImageCalls),
+                  ),
               ],
             ),
           if (capture.layoutIssues.isNotEmpty)
             _Section(
               title: '${strings.layoutIssues} · ${capture.layoutIssues.length}',
               initiallyExpanded: true,
-              children: [for (final issue in capture.layoutIssues) _LayoutIssueTile(issue: issue)],
+              children: [
+                for (final issue in capture.layoutIssues)
+                  _LayoutIssueTile(issue: issue),
+              ],
             ),
           if (capture.errors.isNotEmpty)
             _Section(
               title: '${strings.errors} · ${capture.errors.length}',
               initiallyExpanded: true,
-              children: [for (final error in capture.errors) _ErrorTile(error: error)],
+              children: [
+                for (final error in capture.errors) _ErrorTile(error: error),
+              ],
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
@@ -183,7 +223,9 @@ class _Notice extends StatelessWidget {
         children: [
           ExcludeSemantics(child: Icon(icon, size: 20, color: colors.muted)),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+          ),
         ],
       ),
     );
@@ -214,7 +256,12 @@ class _Screenshot extends StatelessWidget {
             ),
             child: png == null
                 ? Icon(Icons.image_outlined, color: colors.muted)
-                : Image.memory(png, fit: BoxFit.cover, cacheWidth: 264, gaplessPlayback: true),
+                : Image.memory(
+                    png,
+                    fit: BoxFit.cover,
+                    cacheWidth: 264,
+                    gaplessPlayback: true,
+                  ),
           ),
         );
         if (png == null) return ExcludeSemantics(child: box);
@@ -222,9 +269,12 @@ class _Screenshot extends StatelessWidget {
           button: true,
           label: QaStrings.of(context).screenshot,
           child: GestureDetector(
-            onTap: () =>
-                Navigator.of(context)
-                    .push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => _FullScreenshot(png: png))),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                fullscreenDialog: true,
+                builder: (_) => _FullScreenshot(png: png),
+              ),
+            ),
             child: box,
           ),
         );
@@ -251,14 +301,22 @@ class _FullScreenshot extends StatelessWidget {
           icon: const Icon(Icons.close),
         ),
       ),
-      body: InteractiveViewer(maxScale: 5, child: Center(child: Image.memory(png))),
+      body: InteractiveViewer(
+        maxScale: 5,
+        child: Center(child: Image.memory(png)),
+      ),
     );
   }
 }
 
 /// A titled section that collapses. Problems open it by default.
 class _Section extends StatefulWidget {
-  const _Section({required this.title, required this.children, this.chips = const [], this.initiallyExpanded = false});
+  const _Section({
+    required this.title,
+    required this.children,
+    this.chips = const [],
+    this.initiallyExpanded = false,
+  });
 
   final String title;
   final List<Widget> chips;
@@ -288,7 +346,12 @@ class _SectionState extends State<_Section> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16, end: 12, top: 8, bottom: 8),
+                padding: const EdgeInsetsDirectional.only(
+                  start: 16,
+                  end: 12,
+                  top: 8,
+                  bottom: 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -296,15 +359,27 @@ class _SectionState extends State<_Section> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Semantics(header: true, child: Text(widget.title, style: text.titleMedium)),
+                          Semantics(
+                            header: true,
+                            child: Text(widget.title, style: text.titleMedium),
+                          ),
                           if (widget.chips.isNotEmpty) ...[
                             const SizedBox(height: 6),
-                            Wrap(spacing: 8, runSpacing: 4, children: widget.chips),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: widget.chips,
+                            ),
                           ],
                         ],
                       ),
                     ),
-                    ExcludeSemantics(child: Icon(_open ? Icons.expand_less : Icons.expand_more, color: colors.muted)),
+                    ExcludeSemantics(
+                      child: Icon(
+                        _open ? Icons.expand_less : Icons.expand_more,
+                        color: colors.muted,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -319,7 +394,12 @@ class _SectionState extends State<_Section> {
 
 /// One HTTP call: a two-line row that expands to show everything about it.
 class CallTile extends StatefulWidget {
-  const CallTile({super.key, required this.call, required this.redacted, this.onSetCause});
+  const CallTile({
+    super.key,
+    required this.call,
+    required this.redacted,
+    this.onSetCause,
+  });
 
   final CapturedCall call;
 
@@ -347,11 +427,19 @@ class _CallTileState extends State<CallTile> {
     final call = widget.call;
     final status = _statusLabel(strings, call);
     // Text with a direction of its own still starts on the screen's side.
-    final screenStart = Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left;
+    final screenStart = Directionality.of(context) == TextDirection.rtl
+        ? TextAlign.right
+        : TextAlign.left;
     final tone = colors.status(call.toneStatus);
     final tint = tone.tint;
-    final mono = TextStyle(fontFamily: 'JetBrainsMono', package: 'qa_lens', color: colors.text);
-    final path = call.uri.hasQuery ? '${call.uri.path}?${call.uri.query}' : call.uri.path;
+    final mono = TextStyle(
+      fontFamily: 'JetBrainsMono',
+      package: 'qa_lens',
+      color: colors.text,
+    );
+    final path = call.uri.hasQuery
+        ? '${call.uri.path}?${call.uri.query}'
+        : call.uri.path;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -363,7 +451,12 @@ class _CallTileState extends State<CallTile> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 64),
               child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16, end: 4, top: 8, bottom: 8),
+                padding: const EdgeInsetsDirectional.only(
+                  start: 16,
+                  end: 4,
+                  top: 8,
+                  bottom: 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -375,11 +468,21 @@ class _CallTileState extends State<CallTile> {
                             children: [
                               _StatusChip(call: call, label: status),
                               const SizedBox(width: 8),
-                              Text(call.method, style: mono.copyWith(fontSize: 13, fontWeight: FontWeight.w500)),
+                              Text(
+                                call.method,
+                                style: mono.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                               const Spacer(),
                               if (call.duration case final d?)
                                 // Left to right, or an Arabic screen shows `ms 312`.
-                                Text(strings.durationText(d), textDirection: TextDirection.ltr, style: text.labelSmall),
+                                Text(
+                                  strings.durationText(d),
+                                  textDirection: TextDirection.ltr,
+                                  style: text.labelSmall,
+                                ),
                             ],
                           ),
                           const SizedBox(height: 4),
@@ -390,25 +493,37 @@ class _CallTileState extends State<CallTile> {
                               maxLines: _open ? null : 1,
                               overflow: _open ? null : TextOverflow.ellipsis,
                               textAlign: screenStart,
-                              style: mono.copyWith(fontSize: 13, height: 20 / 13),
+                              style: mono.copyWith(
+                                fontSize: 13,
+                                height: 20 / 13,
+                              ),
                             ),
                           ),
-                          if (call.issue != null || call.verdicts.isNotEmpty || call.possibleDuplicate) ...[
+                          if (call.issue != null ||
+                              call.verdicts.isNotEmpty ||
+                              call.possibleDuplicate) ...[
                             const SizedBox(height: 6),
                             Wrap(
                               spacing: 6,
                               runSpacing: 4,
                               children: [
                                 if (call.issue != null) IssueChip(call: call),
-                                for (final verdict in call.verdicts) WatcherChip(verdict: verdict),
+                                for (final verdict in call.verdicts)
+                                  WatcherChip(verdict: verdict),
                                 if (call.possibleDuplicate)
-                                  QaChip.duplicate(context, strings.possibleDuplicateRun(call.duplicateRun)),
+                                  QaChip.duplicate(
+                                    context,
+                                    strings.possibleDuplicateRun(
+                                      call.duplicateRun,
+                                    ),
+                                  ),
                               ],
                             ),
                           ],
                           // The backend's own words about anything but success.
                           for (final verdict in call.verdicts)
-                            if (verdict.message case final message? when verdict.outcome != QaOutcome.success) ...[
+                            if (verdict.message case final message?
+                                when verdict.outcome != QaOutcome.success) ...[
                               const SizedBox(height: 4),
                               Text(
                                 message,
@@ -417,7 +532,11 @@ class _CallTileState extends State<CallTile> {
                                 maxLines: _open ? null : 2,
                                 overflow: _open ? null : TextOverflow.ellipsis,
                                 style: text.bodySmall!.copyWith(
-                                  color: colors.status(WatcherChip.toneOf(verdict.outcome)).text,
+                                  color: colors
+                                      .status(
+                                        WatcherChip.toneOf(verdict.outcome),
+                                      )
+                                      .text,
                                 ),
                               ),
                             ],
@@ -429,7 +548,11 @@ class _CallTileState extends State<CallTile> {
                       child: IconButton(
                         tooltip: strings.showFullRequest,
                         onPressed: _toggle,
-                        icon: ExcludeSemantics(child: Icon(_open ? Icons.expand_less : Icons.expand_more)),
+                        icon: ExcludeSemantics(
+                          child: Icon(
+                            _open ? Icons.expand_less : Icons.expand_more,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -438,7 +561,13 @@ class _CallTileState extends State<CallTile> {
             ),
           ),
         ),
-        if (_open) _RequestPanel(call: call, redacted: widget.redacted, onHide: _toggle, onSetCause: widget.onSetCause),
+        if (_open)
+          _RequestPanel(
+            call: call,
+            redacted: widget.redacted,
+            onHide: _toggle,
+            onSetCause: widget.onSetCause,
+          ),
       ],
     );
   }
@@ -446,7 +575,10 @@ class _CallTileState extends State<CallTile> {
 
 /// Asks the tester whose fault a failed call is. Null when they close the
 /// sheet without picking; a null cause hands the call back to the rules.
-Future<({QaIssueOrigin? cause})?> _pickCause(BuildContext context, CapturedCall call) {
+Future<({QaIssueOrigin? cause})?> _pickCause(
+  BuildContext context,
+  CapturedCall call,
+) {
   final strings = QaStrings.of(context);
   return showModalBottomSheet<({QaIssueOrigin? cause})>(
     context: context,
@@ -460,7 +592,10 @@ Future<({QaIssueOrigin? cause})?> _pickCause(BuildContext context, CapturedCall 
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Semantics(
               header: true,
-              child: Text(strings.changeCause, style: Theme.of(context).textTheme.titleMedium),
+              child: Text(
+                strings.changeCause,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
           ),
           for (final (origin, icon) in const [
@@ -489,7 +624,9 @@ Future<({QaIssueOrigin? cause})?> _pickCause(BuildContext context, CapturedCall 
 }
 
 String _statusLabel(QaStrings strings, CapturedCall call) {
-  if (call.error != null && call.statusCode == null) return strings.networkError;
+  if (call.error != null && call.statusCode == null) {
+    return strings.networkError;
+  }
   final code = call.statusCode;
   if (code == null) return strings.pending;
   return call.overruled ? '$code' : '$code ${strings.statusWord(code)}';
@@ -504,14 +641,21 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = QaColors.of(context);
-    if (call.pending) return QaChip(label: label, color: colors.muted, tint: colors.sunken);
+    if (call.pending) {
+      return QaChip(label: label, color: colors.muted, tint: colors.sunken);
+    }
     return QaChip.status(context, call.toneStatus, label);
   }
 }
 
 /// Everything about one call (MASTER §5.4, "Expanded request").
 class _RequestPanel extends StatelessWidget {
-  const _RequestPanel({required this.call, required this.redacted, required this.onHide, this.onSetCause});
+  const _RequestPanel({
+    required this.call,
+    required this.redacted,
+    required this.onHide,
+    this.onSetCause,
+  });
 
   final CapturedCall call;
   final bool redacted;
@@ -530,7 +674,10 @@ class _RequestPanel extends StatelessWidget {
 
     List<_Line> headerLines(Map<String, String> headers) => [
       for (final e in headers.entries)
-        _Line('${e.key}: ${e.value}', marked: !redacted && _wouldMask.isSensitiveHeader(e.key)),
+        _Line(
+          '${e.key}: ${e.value}',
+          marked: !redacted && _wouldMask.isSensitiveHeader(e.key),
+        ),
     ];
     List<_Line> bodyLines(String body) => [
       for (final line in _pretty(body).split('\n'))
@@ -541,33 +688,39 @@ class _RequestPanel extends StatelessWidget {
       padding: const EdgeInsets.only(top: 16),
       child: Text(
         value,
-        style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
+        style: text.bodyMedium!.copyWith(
+          color: colors.muted,
+          fontStyle: FontStyle.italic,
+        ),
       ),
     );
-    Widget fact(String name, String value, {Color? color, bool mono = false}) => Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 88, child: Text(name, style: text.bodySmall)),
-          Expanded(
-            child: Text(
-              value,
-              textDirection: textDirectionOf(value),
-              textAlign: Directionality.of(context) == TextDirection.rtl ? TextAlign.right : TextAlign.left,
-              style: mono
-                  ? TextStyle(
-                      fontFamily: 'JetBrainsMono',
-                      package: 'qa_lens',
-                      fontSize: 13,
-                      color: color ?? colors.text,
-                    )
-                  : text.bodyMedium!.copyWith(color: color),
-            ),
+    Widget fact(String name, String value, {Color? color, bool mono = false}) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 88, child: Text(name, style: text.bodySmall)),
+              Expanded(
+                child: Text(
+                  value,
+                  textDirection: textDirectionOf(value),
+                  textAlign: Directionality.of(context) == TextDirection.rtl
+                      ? TextAlign.right
+                      : TextAlign.left,
+                  style: mono
+                      ? TextStyle(
+                          fontFamily: 'JetBrainsMono',
+                          package: 'qa_lens',
+                          fontSize: 13,
+                          color: color ?? colors.text,
+                        )
+                      : text.bodyMedium!.copyWith(color: color),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
 
     return Container(
       color: colors.card,
@@ -583,8 +736,10 @@ class _RequestPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           fact(strings.status, _statusLabel(strings, call), color: statusColor),
-          if (call.error case final error?) fact(strings.networkError, error, color: colors.status5xx),
-          if (call.issue != null) fact(strings.issue, strings.causeLabel(call), color: statusColor),
+          if (call.error case final error?)
+            fact(strings.networkError, error, color: colors.status5xx),
+          if (call.issue != null)
+            fact(strings.issue, strings.causeLabel(call), color: statusColor),
           if (onSetCause case final set? when call.failed)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -607,8 +762,13 @@ class _RequestPanel extends StatelessWidget {
             ),
             if (verdict.message case final message?) fact('', message),
           ],
-          fact(strings.started, strings.preciseTime(call.startedAt), mono: true),
-          if (call.duration case final d?) fact(strings.duration, strings.durationText(d)),
+          fact(
+            strings.started,
+            strings.preciseTime(call.startedAt),
+            mono: true,
+          ),
+          if (call.duration case final d?)
+            fact(strings.duration, strings.durationText(d)),
           if (call.requestHeaders.isEmpty)
             none(strings.noneFor(strings.requestHeadersLabel))
           else
@@ -623,11 +783,22 @@ class _RequestPanel extends StatelessWidget {
               label: strings.queryParameters(query.length),
               lines: [
                 for (final e in query.entries)
-                  for (final v in e.value) _Line('${e.key}=$v', marked: !redacted && _wouldMask.isSensitiveKey(e.key)),
+                  for (final v in e.value)
+                    _Line(
+                      '${e.key}=$v',
+                      marked: !redacted && _wouldMask.isSensitiveKey(e.key),
+                    ),
               ],
             ),
           if (call.requestBody case final body? when body.isNotEmpty)
-            _CodeBlock(label: _bodyLabel(strings.requestBody, body, call.requestBodyTruncated), lines: bodyLines(body))
+            _CodeBlock(
+              label: _bodyLabel(
+                strings.requestBody,
+                body,
+                call.requestBodyTruncated,
+              ),
+              lines: bodyLines(body),
+            )
           else
             none(strings.noneFor(strings.requestBody)),
           if (call.responseHeaders.isNotEmpty)
@@ -637,7 +808,11 @@ class _RequestPanel extends StatelessWidget {
             ),
           if (call.responseBody case final body? when body.isNotEmpty)
             _CodeBlock(
-              label: _bodyLabel(strings.responseBody, body, call.responseBodyTruncated),
+              label: _bodyLabel(
+                strings.responseBody,
+                body,
+                call.responseBodyTruncated,
+              ),
               lines: bodyLines(body),
             )
           else if (!call.pending)
@@ -655,8 +830,12 @@ class _RequestPanel extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  redacted ? strings.redactionOn(call.masked) : strings.redactionOff,
-                  style: text.labelMedium!.copyWith(color: redacted ? colors.muted : colors.status4xx),
+                  redacted
+                      ? strings.redactionOn(call.masked)
+                      : strings.redactionOff,
+                  style: text.labelMedium!.copyWith(
+                    color: redacted ? colors.muted : colors.status4xx,
+                  ),
                 ),
               ),
             ],
@@ -691,7 +870,9 @@ class _RequestPanel extends StatelessWidget {
   static String _pretty(String body) {
     try {
       final decoded = jsonDecode(body);
-      if (decoded is Map || decoded is List) return const JsonEncoder.withIndent('  ').convert(decoded);
+      if (decoded is Map || decoded is List) {
+        return const JsonEncoder.withIndent('  ').convert(decoded);
+      }
     } on FormatException {
       // Not JSON: show it as it came.
     }
@@ -711,7 +892,12 @@ class _Line {
 /// A labelled code block: monospace, left to right in both directions, no
 /// wrapping (it scrolls sideways), cut at 20 lines until "Show all".
 class _CodeBlock extends StatefulWidget {
-  const _CodeBlock({required this.label, required this.lines, this.copyText, this.wrap = false});
+  const _CodeBlock({
+    required this.label,
+    required this.lines,
+    this.copyText,
+    this.wrap = false,
+  });
 
   final String label;
   final List<_Line> lines;
@@ -730,10 +916,19 @@ class _CodeBlockState extends State<_CodeBlock> {
   Future<void> _copy() async {
     final strings = QaStrings.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
-    await Clipboard.setData(ClipboardData(text: widget.copyText ?? widget.lines.map((l) => l.text).join('\n')));
+    await Clipboard.setData(
+      ClipboardData(
+        text: widget.copyText ?? widget.lines.map((l) => l.text).join('\n'),
+      ),
+    );
     messenger
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(strings.copied), duration: const Duration(seconds: 2)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(strings.copied),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   @override
@@ -742,7 +937,9 @@ class _CodeBlockState extends State<_CodeBlock> {
     final colors = QaColors.of(context);
     final text = Theme.of(context).textTheme;
     final cut = !_all && widget.lines.length > _CodeBlock.visibleLines;
-    final shown = cut ? widget.lines.take(_CodeBlock.visibleLines).toList() : widget.lines;
+    final shown = cut
+        ? widget.lines.take(_CodeBlock.visibleLines).toList()
+        : widget.lines;
     final style = TextStyle(
       fontFamily: 'JetBrainsMono',
       package: 'qa_lens',
@@ -756,11 +953,20 @@ class _CodeBlockState extends State<_CodeBlock> {
       return Container(
         padding: const EdgeInsets.only(left: 9),
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: line.marked ? colors.status4xx : const Color(0x00000000), width: 3)),
+          border: Border(
+            left: BorderSide(
+              color: line.marked ? colors.status4xx : const Color(0x00000000),
+              width: 3,
+            ),
+          ),
         ),
         child: Opacity(
           opacity: fade ? (i == shown.length - 1 ? 0.3 : 0.6) : 1,
-          child: Text(line.text.isEmpty ? ' ' : line.text, style: style, softWrap: widget.wrap),
+          child: Text(
+            line.text.isEmpty ? ' ' : line.text,
+            style: style,
+            softWrap: widget.wrap,
+          ),
         ),
       );
     }
@@ -790,7 +996,10 @@ class _CodeBlockState extends State<_CodeBlock> {
           ),
         ),
         Container(
-          decoration: BoxDecoration(color: colors.sunken, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+            color: colors.sunken,
+            borderRadius: BorderRadius.circular(8),
+          ),
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: widget.wrap
               ? Padding(padding: const EdgeInsets.only(right: 12), child: body)
@@ -829,12 +1038,18 @@ class _LayoutIssueTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (issue.count > 1) Text('×${issue.count}', style: text.labelMedium!.copyWith(color: colors.status4xx)),
+          if (issue.count > 1)
+            Text(
+              '×${issue.count}',
+              style: text.labelMedium!.copyWith(color: colors.status4xx),
+            ),
           CodeBox(text: issue.message, size: 12),
           if (issue.location case final location?) ...[
             const SizedBox(height: 6),
             CodeBox(
-              text: issue.widget == null ? location : '${issue.widget} · $location',
+              text: issue.widget == null
+                  ? location
+                  : '${issue.widget} · $location',
               size: 12,
               color: colors.status4xx,
             ),
@@ -874,7 +1089,8 @@ class _ErrorTile extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
-                onPressed: () => Clipboard.setData(ClipboardData(text: error.stack ?? '')),
+                onPressed: () =>
+                    Clipboard.setData(ClipboardData(text: error.stack ?? '')),
                 icon: const Icon(Icons.content_copy_outlined, size: 20),
                 label: Text(strings.copyStack),
               ),

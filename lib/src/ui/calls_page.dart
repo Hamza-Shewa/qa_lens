@@ -21,13 +21,19 @@ class CallsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = QaStrings.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text('${strings.httpCallsTitle} · ${calls.length}')),
+      appBar: AppBar(
+        title: Text('${strings.httpCallsTitle} · ${calls.length}'),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           if (!redacted)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 16, end: 16, bottom: 8),
+              padding: const EdgeInsetsDirectional.only(
+                start: 16,
+                end: 16,
+                bottom: 8,
+              ),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SecretsVisibleChip(
