@@ -1,0 +1,147 @@
+{
+  "_comment": "Written by \"tool/standards.sh baseline\". Old issues only: it can shrink, never grow.",
+  "coverage": 91.6,
+  "issues": {
+    "example/lib/main.dart": {
+      "always_use_package_imports": 2
+    },
+    "example/lib/screens.dart": {
+      "always_use_package_imports": 1,
+      "hardcoded_text": 8,
+      "semantic_id_missing": 5,
+      "ui_imports_infrastructure": 2
+    },
+    "lib/src/data/file_capture_repository.dart": {
+      "always_use_package_imports": 3,
+      "avoid_slow_async_io": 4
+    },
+    "lib/src/data/memory_capture_repository.dart": {
+      "always_use_package_imports": 3
+    },
+    "lib/src/domain/capture.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/domain/capture_repository.dart": {
+      "always_use_package_imports": 2
+    },
+    "lib/src/domain/duplicates.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/domain/response_rule.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/network/call_record.dart": {
+      "always_use_package_imports": 3
+    },
+    "lib/src/network/qa_http_overrides.dart": {
+      "always_use_package_imports": 2
+    },
+    "lib/src/network/recording_http_client.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/network/redactor.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/platform/platform_io.dart": {
+      "always_use_package_imports": 4
+    },
+    "lib/src/platform/platform_web.dart": {
+      "always_use_package_imports": 3
+    },
+    "lib/src/qa_lens.dart": {
+      "always_use_package_imports": 9
+    },
+    "lib/src/qa_lens_config.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/qa_lens_controller.dart": {
+      "always_use_package_imports": 11,
+      "directives_ordering": 2
+    },
+    "lib/src/report/html_report.dart": {
+      "always_use_package_imports": 7
+    },
+    "lib/src/report/pdf_report.dart": {
+      "always_use_package_imports": 5,
+      "directives_ordering": 1
+    },
+    "lib/src/report/report_data.dart": {
+      "always_use_package_imports": 2
+    },
+    "lib/src/report/report_environment.dart": {
+      "always_use_package_imports": 3,
+      "prefer_final_locals": 6
+    },
+    "lib/src/report/report_service.dart": {
+      "always_use_package_imports": 10
+    },
+    "lib/src/services/error_collector.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/services/route_resolver.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/ui/calls_page.dart": {
+      "always_use_package_imports": 4
+    },
+    "lib/src/ui/capture_detail_page.dart": {
+      "always_use_package_imports": 7,
+      "semantic_id_missing": 15
+    },
+    "lib/src/ui/capture_sheet.dart": {
+      "always_use_package_imports": 11,
+      "prefer_const_constructors": 1,
+      "semantic_id_missing": 12
+    },
+    "lib/src/ui/captures_page.dart": {
+      "always_use_package_imports": 7,
+      "semantic_id_missing": 8
+    },
+    "lib/src/ui/floating_button.dart": {
+      "always_use_package_imports": 2,
+      "semantic_id_missing": 3
+    },
+    "lib/src/ui/l10n/qa_strings.dart": {
+      "always_use_package_imports": 1,
+      "directives_ordering": 1
+    },
+    "lib/src/ui/markup/markup_page.dart": {
+      "always_use_package_imports": 3,
+      "semantic_id_missing": 8
+    },
+    "lib/src/ui/qa_lens_overlay.dart": {
+      "always_use_package_imports": 10
+    },
+    "lib/src/ui/report_button.dart": {
+      "always_use_package_imports": 6,
+      "semantic_id_missing": 4
+    },
+    "lib/src/ui/report_parties_dialog.dart": {
+      "always_use_package_imports": 5,
+      "semantic_id_missing": 3
+    },
+    "lib/src/ui/theme/qa_lens_theme.dart": {
+      "always_use_package_imports": 1
+    },
+    "lib/src/ui/widgets/department_field.dart": {
+      "always_use_package_imports": 3,
+      "semantic_id_missing": 2
+    },
+    "lib/src/ui/widgets/qa_chip.dart": {
+      "always_use_package_imports": 3
+    },
+    "lib/src/ui/widgets/responsible_field.dart": {
+      "always_use_package_imports": 4,
+      "semantic_id_missing": 4
+    },
+    "test/network/redactor_test.dart": {
+      "prefer_const_declarations": 1
+    },
+    "test/qa_lens_test.dart": {
+      "directives_ordering": 1
+    },
+    "test/ui/edit_capture_test.dart": {
+      "avoid_dynamic_calls": 1
+    }
+  }
+}
