@@ -55,6 +55,8 @@ dev_dependencies:
   http: ^1.5.0
 
 flutter:
+  # For the goldens. In an app, only the app's own setting counts.
+  uses-material-design: true
   # Bundled so the host app's fonts never leak into qa_lens screens or the
   # reports. All three are under the SIL Open Font License (assets/fonts/OFL-*).
   fonts:
