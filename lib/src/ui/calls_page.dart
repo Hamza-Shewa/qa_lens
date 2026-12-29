@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/semantic_id.dart';
 
 import '../domain/capture.dart';
 import 'capture_detail_page.dart';
@@ -21,13 +22,22 @@ class CallsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = QaStrings.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text('${strings.httpCallsTitle} · ${calls.length}')),
+      appBar: AppBar(
+        leading: ModalRoute.of(context)?.impliesAppBarDismissal ?? false
+            ? const BackButton().asLeading('qa_lens.calls.back')
+            : null,
+        title: Text('${strings.httpCallsTitle} · ${calls.length}'),
+      ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           if (!redacted)
             Padding(
-              padding: const EdgeInsetsDirectional.only(start: 16, end: 16, bottom: 8),
+              padding: const EdgeInsetsDirectional.only(
+                start: 16,
+                end: 16,
+                bottom: 8,
+              ),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SecretsVisibleChip(
@@ -38,7 +48,7 @@ class CallsPage extends StatelessWidget {
             ),
           for (final (i, call) in calls.indexed) ...[
             if (i > 0) const Divider(indent: 16, endIndent: 16),
-            CallTile(call: call, redacted: redacted),
+            CallTile(index: i, call: call, redacted: redacted),
           ],
         ],
       ),
