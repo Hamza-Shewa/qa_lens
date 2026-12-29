@@ -49,16 +49,23 @@ class PdfReport {
 
   bool get _rtl => strings.direction == ui.TextDirection.rtl;
 
-  Future<Uint8List> build(ReportInfo info, Iterable<ReportEntry> entries) async =>
-      (await document(info, entries)).save();
+  Future<Uint8List> build(
+    ReportInfo info,
+    Iterable<ReportEntry> entries,
+  ) async => (await document(info, entries)).save();
 
   /// The laid-out document, before it is written out.
-  Future<pw.Document> document(ReportInfo info, Iterable<ReportEntry> entries) async {
+  Future<pw.Document> document(
+    ReportInfo info,
+    Iterable<ReportEntry> entries,
+  ) async {
     _warned = false;
     final ordered = reportOrder(entries);
     final images = <pw.ImageProvider?>[
       for (final e in ordered)
-        e.screenshotPng == null ? null : pw.MemoryImage(await _shrink(e.screenshotPng!, screenshotPixels)),
+        e.screenshotPng == null
+            ? null
+            : pw.MemoryImage(await _shrink(e.screenshotPng!, screenshotPixels)),
     ];
 
     // Pass 1 finds the page each capture starts on; the cover's contents
@@ -68,13 +75,17 @@ class PdfReport {
     final starts = <int>[];
     for (var i = 0; i < ordered.length; i++) {
       starts.add(probe.document.pdfPageList.pages.length + 1);
-      probe.addPage(_capturePage(info, ordered[i].capture, images[i], i, ordered.length));
+      probe.addPage(
+        _capturePage(info, ordered[i].capture, images[i], i, ordered.length),
+      );
     }
 
     final doc = _document(info);
     doc.addPage(_cover(info, ordered, starts));
     for (var i = 0; i < ordered.length; i++) {
-      doc.addPage(_capturePage(info, ordered[i].capture, images[i], i, ordered.length));
+      doc.addPage(
+        _capturePage(info, ordered[i].capture, images[i], i, ordered.length),
+      );
     }
     return doc;
   }
@@ -87,21 +98,22 @@ class PdfReport {
     producer: 'qa_lens',
   );
 
-  pw.MultiPage _page(ReportInfo info, List<pw.Widget> Function() build) => pw.MultiPage(
-    pageTheme: pw.PageTheme(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(_margin),
-      textDirection: _rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-      theme: pw.ThemeData.withFont(
-        base: _f.sans,
-        bold: _f.sansBold,
-        fontFallback: _f.sansFallback,
-      ).copyWith(defaultTextStyle: _style(10)),
-    ),
-    maxPages: 200,
-    footer: (context) => _footer(info, context),
-    build: (_) => build(),
-  );
+  pw.MultiPage _page(ReportInfo info, List<pw.Widget> Function() build) =>
+      pw.MultiPage(
+        pageTheme: pw.PageTheme(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(_margin),
+          textDirection: _rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+          theme: pw.ThemeData.withFont(
+            base: _f.sans,
+            bold: _f.sansBold,
+            fontFallback: _f.sansFallback,
+          ).copyWith(defaultTextStyle: _style(10)),
+        ),
+        maxPages: 200,
+        footer: (context) => _footer(info, context),
+        build: (_) => build(),
+      );
 
   // ---------------------------------------------------------------- cover
 
@@ -128,8 +140,16 @@ class PdfReport {
           (strings.generated, strings.generatedAt(info.generatedAt)),
           if (info.from case final from?) (strings.reportFrom, from.label),
           if (info.to case final to?) (strings.reportTo, to.label),
-          (strings.redaction, info.redacted ? strings.redactionOnValue : strings.redactionOffValue),
-          (strings.duplicateWindow, strings.duplicateWindowValue(info.duplicateWindow)),
+          (
+            strings.redaction,
+            info.redacted
+                ? strings.redactionOnValue
+                : strings.redactionOffValue,
+          ),
+          (
+            strings.duplicateWindow,
+            strings.duplicateWindowValue(info.duplicateWindow),
+          ),
         ]),
         pw.SizedBox(height: 4),
         _divider(),
@@ -139,11 +159,15 @@ class PdfReport {
         pw.Text(strings.contentsTitle, style: _style(13, bold: true)),
         pw.SizedBox(height: 8),
         _contentsHeader(),
-        for (var i = 0; i < entries.length; i++) _contentsRow(i + 1, entries[i].capture, pages[i]),
+        for (var i = 0; i < entries.length; i++)
+          _contentsRow(i + 1, entries[i].capture, pages[i]),
         pw.SizedBox(height: 24),
         pw.Text(
           info.redacted ? strings.redactionNoteOn : strings.redactionNoteOff,
-          style: _style(9, color: info.redacted ? _colors.muted : _colors.status4xx),
+          style: _style(
+            9,
+            color: info.redacted ? _colors.muted : _colors.status4xx,
+          ),
         ),
       ],
     );
@@ -158,7 +182,9 @@ class PdfReport {
           children: [
             pw.Expanded(child: _meta(items[i])),
             pw.SizedBox(width: 16),
-            pw.Expanded(child: i + 1 < items.length ? _meta(items[i + 1]) : pw.SizedBox()),
+            pw.Expanded(
+              child: i + 1 < items.length ? _meta(items[i + 1]) : pw.SizedBox(),
+            ),
           ],
         ),
       ),
@@ -176,22 +202,38 @@ class PdfReport {
   pw.Widget _statTiles(ReportStats s) {
     // Tall enough for a label on two lines ("Possible duplicates" in six
     // tiles): a label that does not fit is dropped, not cut.
-    pw.Widget tile(int value, String label, ui.Color color, {bool highlight = false}) => pw.Expanded(
+    pw.Widget tile(
+      int value,
+      String label,
+      ui.Color color, {
+      bool highlight = false,
+    }) => pw.Expanded(
       child: pw.Container(
         height: 78,
         padding: const pw.EdgeInsets.all(8),
         decoration: pw.BoxDecoration(
-          color: _pdf(highlight && value > 0 ? _colors.blockerTint : _colors.surface),
+          color: _pdf(
+            highlight && value > 0 ? _colors.blockerTint : _colors.surface,
+          ),
           borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
           border: pw.Border.all(
-            color: _pdf(highlight && value > 0 ? _colors.blockerFill : _colors.border),
+            color: _pdf(
+              highlight && value > 0 ? _colors.blockerFill : _colors.border,
+            ),
             width: highlight && value > 0 ? 1 : 0.75,
           ),
         ),
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            pw.Text('$value', style: _style(20, bold: true, color: value > 0 ? color : _colors.muted)),
+            pw.Text(
+              '$value',
+              style: _style(
+                20,
+                bold: true,
+                color: value > 0 ? color : _colors.muted,
+              ),
+            ),
             pw.SizedBox(height: 2),
             pw.Text(label, style: _style(8.5)),
           ],
@@ -201,15 +243,27 @@ class PdfReport {
 
     final tiles = [
       tile(s.captures, strings.captures, _colors.text),
-      tile(s.blockers, strings.blockersTitle, _colors.blockerText, highlight: true),
+      tile(
+        s.blockers,
+        strings.blockersTitle,
+        _colors.blockerText,
+        highlight: true,
+      ),
       tile(s.failedCalls, strings.failedCallsTitle, _colors.status5xx),
       tile(s.layoutIssues, strings.layoutIssues, _colors.status4xx),
       tile(s.errors, strings.errors, _colors.status5xx),
-      tile(s.possibleDuplicates, strings.possibleDuplicatesTitle, _colors.status4xx),
+      tile(
+        s.possibleDuplicates,
+        strings.possibleDuplicatesTitle,
+        _colors.status4xx,
+      ),
     ];
     return pw.Row(
       children: [
-        for (var i = 0; i < tiles.length; i++) ...[if (i > 0) pw.SizedBox(width: 8), tiles[i]],
+        for (var i = 0; i < tiles.length; i++) ...[
+          if (i > 0) pw.SizedBox(width: 8),
+          tiles[i],
+        ],
       ],
     );
   }
@@ -225,10 +279,15 @@ class PdfReport {
   pw.Widget _contentsRow(int n, Capture c, int page) {
     final failed = c.failedCalls;
     final dups = c.possibleDuplicates;
-    final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
+    final overflows = c.layoutIssues
+        .where((i) => i.kind == LayoutIssueKind.overflow)
+        .length;
     return _tableRow([
       pw.SizedBox(width: 22, child: pw.Text('$n', style: _style(9.5))),
-      pw.Expanded(flex: 5, child: _mono(_cut(c.route.display, _routeChars), 9.5)),
+      pw.Expanded(
+        flex: 5,
+        child: _mono(_cut(c.route.display, _routeChars), 9.5),
+      ),
       pw.SizedBox(width: 44, child: _mono(strings.time(c.createdAt), 9.5)),
       pw.Expanded(
         flex: 6,
@@ -245,24 +304,44 @@ class PdfReport {
               text: _colors.text,
               tint: _colors.sunken,
             ),
-            if (failed > 0) pw.Text(strings.failed(failed), style: _style(9, bold: true, color: _colors.status5xx)),
+            if (failed > 0)
+              pw.Text(
+                strings.failed(failed),
+                style: _style(9, bold: true, color: _colors.status5xx),
+              ),
             if (dups > 0)
-              pw.Text('· ${strings.duplicatesFlag(dups)}', style: _style(9, bold: true, color: _colors.status4xx)),
+              pw.Text(
+                '· ${strings.duplicatesFlag(dups)}',
+                style: _style(9, bold: true, color: _colors.status4xx),
+              ),
             if (overflows > 0)
-              pw.Text(strings.overflows(overflows), style: _style(9, bold: true, color: _colors.status4xx)),
+              pw.Text(
+                strings.overflows(overflows),
+                style: _style(9, bold: true, color: _colors.status4xx),
+              ),
           ],
         ),
       ),
       pw.SizedBox(
         width: 32,
-        child: pw.Text('$page', style: _style(9.5), textAlign: pw.TextAlign.end),
+        child: pw.Text(
+          '$page',
+          style: _style(9.5),
+          textAlign: pw.TextAlign.end,
+        ),
       ),
     ]);
   }
 
   // --------------------------------------------------------- capture page
 
-  pw.Page _capturePage(ReportInfo info, Capture c, pw.ImageProvider? image, int index, int total) => _page(
+  pw.Page _capturePage(
+    ReportInfo info,
+    Capture c,
+    pw.ImageProvider? image,
+    int index,
+    int total,
+  ) => _page(
     info,
     () => [
       _captureHeader(c, index, total),
@@ -291,10 +370,16 @@ class PdfReport {
       pw.Row(
         crossAxisAlignment: pw.CrossAxisAlignment.center,
         children: [
-          pw.Text(strings.captureOf(index + 1, total), style: _style(16, bold: true)),
+          pw.Text(
+            strings.captureOf(index + 1, total),
+            style: _style(16, bold: true),
+          ),
           if (c.blocker) ...[pw.SizedBox(width: 12), _blockerChip()],
           pw.Spacer(),
-          pw.Text(strings.dateTime(c.createdAt), style: _style(9.5, color: _colors.muted)),
+          pw.Text(
+            strings.dateTime(c.createdAt),
+            style: _style(9.5, color: _colors.muted),
+          ),
         ],
       ),
       pw.SizedBox(height: 6),
@@ -318,7 +403,11 @@ class PdfReport {
     alignment: pw.Alignment.center,
     child: image == null
         ? pw.Text(strings.screenshot, style: _style(8, color: _colors.muted))
-        : pw.ClipRRect(horizontalRadius: 5, verticalRadius: 5, child: pw.Image(image, width: screenshotWidth - 2)),
+        : pw.ClipRRect(
+            horizontalRadius: 5,
+            verticalRadius: 5,
+            child: pw.Image(image, width: screenshotWidth - 2),
+          ),
   );
 
   pw.Widget _facts(ReportInfo info, Capture c) {
@@ -335,7 +424,9 @@ class PdfReport {
         else
           call.statusCode?.toString() ?? strings.networkError,
     }.join(', ');
-    final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
+    final overflows = c.layoutIssues
+        .where((i) => i.kind == LayoutIssueKind.overflow)
+        .length;
     final otherIssues = c.layoutIssues.length - overflows;
     final note = c.note;
 
@@ -347,13 +438,20 @@ class PdfReport {
           [
             strings.httpCalls(c.calls.length),
             if (failed.isNotEmpty) '${strings.failed(failed.length)} ($codes)',
-            if (c.possibleDuplicates > 0) strings.possibleDuplicates(c.possibleDuplicates),
+            if (c.possibleDuplicates > 0)
+              strings.possibleDuplicates(c.possibleDuplicates),
           ].join(' · '),
           _colors.text,
         ),
-      if (c.hiddenImageCalls > 0) (strings.imageRequests(c.hiddenImageCalls), _colors.muted),
-      if (overflows > 0) (strings.layoutOverflows(overflows), _colors.status4xx),
-      if (otherIssues > 0) (strings.countTitle(strings.layoutIssues, otherIssues), _colors.status4xx),
+      if (c.hiddenImageCalls > 0)
+        (strings.imageRequests(c.hiddenImageCalls), _colors.muted),
+      if (overflows > 0)
+        (strings.layoutOverflows(overflows), _colors.status4xx),
+      if (otherIssues > 0)
+        (
+          strings.countTitle(strings.layoutIssues, otherIssues),
+          _colors.status4xx,
+        ),
       if (!env.layoutChecks) (strings.layoutChecksDebugOnly, _colors.muted),
       if (c.errors.isNotEmpty)
         (
@@ -367,7 +465,8 @@ class PdfReport {
       info.osVersion,
       env.screen,
       env.locale,
-      if (env.darkMode != null) env.darkMode! ? strings.darkMode : strings.lightMode,
+      if (env.darkMode != null)
+        env.darkMode! ? strings.darkMode : strings.lightMode,
     ].whereType<String>().join(' · ');
 
     return pw.Column(
@@ -391,9 +490,16 @@ class PdfReport {
           ),
         if (!env.redacted) ...[
           pw.SizedBox(height: 2),
-          pw.Text(strings.secretsVisible, style: _style(9.5, bold: true, color: _colors.status4xx)),
+          pw.Text(
+            strings.secretsVisible,
+            style: _style(9.5, bold: true, color: _colors.status4xx),
+          ),
         ],
-        if (device.isNotEmpty) ...[pw.SizedBox(height: 14), _label(strings.device), _text(device, 10.5)],
+        if (device.isNotEmpty) ...[
+          pw.SizedBox(height: 14),
+          _label(strings.device),
+          _text(device, 10.5),
+        ],
       ],
     );
   }
@@ -409,7 +515,10 @@ class PdfReport {
           pw.SizedBox(width: 46, child: _headerText(strings.method)),
           pw.SizedBox(width: 112, child: _headerText(strings.status)),
           pw.Expanded(child: _headerText(strings.url)),
-          pw.SizedBox(width: 50, child: _headerText(strings.durationColumn, end: true)),
+          pw.SizedBox(
+            width: 50,
+            child: _headerText(strings.durationColumn, end: true),
+          ),
         ]),
         for (final call in c.calls) _callRow(call),
       ],
@@ -449,7 +558,8 @@ class PdfReport {
             _mono(_cut(_pathOf(call.uri), 64), 8.5),
             if (call.issue != null) _issueChip(call),
             for (final verdict in call.verdicts) _ruleChip(verdict),
-            if (call.possibleDuplicate) _tag(strings.possibleDuplicateRun(call.duplicateRun)),
+            if (call.possibleDuplicate)
+              _tag(strings.possibleDuplicateRun(call.duplicateRun)),
           ],
         ),
       ),
@@ -484,34 +594,55 @@ class PdfReport {
                 ),
                 style: _style(11.5, bold: true, color: _colors.status5xx),
               ),
-              if (call.issue != null) ...[pw.SizedBox(height: 4), _issueChip(call, size: 8.5)],
+              if (call.issue != null) ...[
+                pw.SizedBox(height: 4),
+                _issueChip(call, size: 8.5),
+              ],
               for (final verdict in call.verdicts) ...[
                 pw.SizedBox(height: 4),
                 // Coloured by what the rule said: a rule's "success" on a 404
                 // is not why the call failed.
                 pw.Row(
                   children: [
-                    pw.Text(strings.responseRule, style: _style(8.5, color: _colors.muted)),
+                    pw.Text(
+                      strings.responseRule,
+                      style: _style(8.5, color: _colors.muted),
+                    ),
                     pw.SizedBox(width: 6),
                     _ruleChip(verdict, size: 8.5),
                   ],
                 ),
-                if (verdict.message case final message?) ...[pw.SizedBox(height: 2), _text(_cut(message, 120), 9.5)],
+                if (verdict.message case final message?) ...[
+                  pw.SizedBox(height: 2),
+                  _text(_cut(message, 120), 9.5),
+                ],
               ],
               pw.SizedBox(height: 6),
               pw.Container(
                 padding: const pw.EdgeInsets.all(10),
                 decoration: pw.BoxDecoration(
                   color: _pdf(_colors.surface),
-                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-                  border: pw.Border.all(color: _pdf(_colors.border), width: 0.75),
+                  borderRadius: const pw.BorderRadius.all(
+                    pw.Radius.circular(6),
+                  ),
+                  border: pw.Border.all(
+                    color: _pdf(_colors.border),
+                    width: 0.75,
+                  ),
                 ),
                 child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    pw.Expanded(child: _body(strings.requestBody, call.requestBody)),
+                    pw.Expanded(
+                      child: _body(strings.requestBody, call.requestBody),
+                    ),
                     pw.SizedBox(width: 14),
-                    pw.Expanded(child: _body(strings.responseBody, call.responseBody ?? call.error)),
+                    pw.Expanded(
+                      child: _body(
+                        strings.responseBody,
+                        call.responseBody ?? call.error,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -551,19 +682,29 @@ class PdfReport {
     // which never splits across pages, always fits on one.
     final cut = body == null || body.isEmpty
         ? null
-        : fitLines(_drawable(prettyBody(body)), width: _bodyColumnChars, maxLines: maxBodyLines);
+        : fitLines(
+            _drawable(prettyBody(body)),
+            width: _bodyColumnChars,
+            maxLines: maxBodyLines,
+          );
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(label, style: _style(8.5, bold: true, color: _colors.muted)),
         pw.SizedBox(height: 4),
         if (cut == null)
-          pw.Text(strings.noneFor(label), style: _style(8.5, color: _colors.muted))
+          pw.Text(
+            strings.noneFor(label),
+            style: _style(8.5, color: _colors.muted),
+          )
         else ...[
           _mono(cut.text, 7.5),
           if (cut.cut > 0) ...[
             pw.SizedBox(height: 3),
-            pw.Text(strings.truncatedLines(cut.cut), style: _style(8, color: _colors.muted)),
+            pw.Text(
+              strings.truncatedLines(cut.cut),
+              style: _style(8, color: _colors.muted),
+            ),
           ],
         ],
       ],
@@ -573,7 +714,9 @@ class PdfReport {
   List<pw.Widget> _layoutIssues(Capture c) {
     if (c.layoutIssues.isEmpty) return const [];
     return [
-      _sectionTitle(strings.countTitle(strings.layoutIssues, c.layoutIssues.length)),
+      _sectionTitle(
+        strings.countTitle(strings.layoutIssues, c.layoutIssues.length),
+      ),
       for (final issue in c.layoutIssues)
         _codeLine(
           [issue.message, if (issue.count > 1) '×${issue.count}'].join('  '),
@@ -587,10 +730,18 @@ class PdfReport {
   List<pw.Widget> _errors(Capture c) {
     if (c.errors.isEmpty) return const [];
     return [
-      _sectionTitle(strings.errorsTitle(c.errors.length, strings.timeWithSeconds(c.errors.first.time))),
+      _sectionTitle(
+        strings.errorsTitle(
+          c.errors.length,
+          strings.timeWithSeconds(c.errors.first.time),
+        ),
+      ),
       for (final error in c.errors)
         _codeLine(
-          [error.message.split('\n').first, if (error.count > 1) '×${error.count}'].join('  '),
+          [
+            error.message.split('\n').first,
+            if (error.count > 1) '×${error.count}',
+          ].join('  '),
           error.stack?.split('\n').first.trim() ?? '',
           _colors.status5xx,
         ),
@@ -603,12 +754,18 @@ class PdfReport {
     final text = _cut(_drawable(message).replaceAll('\n', ' '), _messageChars);
     final place = _cut(_drawable(where).replaceAll('\n', ' '), _routeChars);
     final arabic = _arabic.hasMatch(text);
-    final textStyle = arabic ? _style(8.5, color: color, arabicFirst: true) : null;
+    final textStyle = arabic
+        ? _style(8.5, color: color, arabicFirst: true)
+        : null;
     final placeStyle = _monoStyle(8.5, color: _colors.muted);
     // Each span is a piece of its own for the bidi step; if pdf would fail
     // on either, the line is drawn left to right.
-    final rtlText = arabic && _startsRightToLeft(text) ? _forBidi(text, textStyle!) : null;
-    final rtlPlace = rtlText == null || place.isEmpty ? '' : _forBidi('   $place', placeStyle);
+    final rtlText = arabic && _startsRightToLeft(text)
+        ? _forBidi(text, textStyle!)
+        : null;
+    final rtlPlace = rtlText == null || place.isEmpty
+        ? ''
+        : _forBidi('   $place', placeStyle);
     final rtl = rtlText != null && rtlPlace != null;
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 4),
@@ -629,7 +786,11 @@ class PdfReport {
                       : _visual(text),
                   style: textStyle,
                 ),
-                if (place.isNotEmpty) pw.TextSpan(text: rtl ? rtlPlace : '   $place', style: placeStyle),
+                if (place.isNotEmpty)
+                  pw.TextSpan(
+                    text: rtl ? rtlPlace : '   $place',
+                    style: placeStyle,
+                  ),
               ],
             ),
           ),
@@ -644,13 +805,22 @@ class PdfReport {
     margin: const pw.EdgeInsets.only(top: 16),
     padding: const pw.EdgeInsets.only(top: 8),
     decoration: pw.BoxDecoration(
-      border: pw.Border(top: pw.BorderSide(color: _pdf(_colors.border), width: 0.75)),
+      border: pw.Border(
+        top: pw.BorderSide(color: _pdf(_colors.border), width: 0.75),
+      ),
     ),
     child: pw.Row(
       children: [
-        _mono('qa_lens ${info.qaLensVersion} · ${info.appName} ${info.version}', 8, color: _colors.muted),
+        _mono(
+          'qa_lens ${info.qaLensVersion} · ${info.appName} ${info.version}',
+          8,
+          color: _colors.muted,
+        ),
         pw.Spacer(),
-        pw.Text(strings.pageOf(context.pageNumber, context.pagesCount), style: _style(8.5, color: _colors.muted)),
+        pw.Text(
+          strings.pageOf(context.pageNumber, context.pagesCount),
+          style: _style(8.5, color: _colors.muted),
+        ),
       ],
     ),
   );
@@ -664,13 +834,22 @@ class PdfReport {
     child: pw.Row(children: cells),
   );
 
-  pw.Widget _tableRow(List<pw.Widget> cells, {bool compact = false}) => pw.Container(
-    padding: pw.EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 4 : 7),
-    decoration: pw.BoxDecoration(
-      border: pw.Border(bottom: pw.BorderSide(color: _pdf(_colors.border), width: 0.75)),
-    ),
-    child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.center, children: cells),
-  );
+  pw.Widget _tableRow(List<pw.Widget> cells, {bool compact = false}) =>
+      pw.Container(
+        padding: pw.EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: compact ? 4 : 7,
+        ),
+        decoration: pw.BoxDecoration(
+          border: pw.Border(
+            bottom: pw.BorderSide(color: _pdf(_colors.border), width: 0.75),
+          ),
+        ),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: cells,
+        ),
+      );
 
   pw.Widget _headerText(String text, {bool end = false}) => pw.Text(
     text,
@@ -688,7 +867,8 @@ class PdfReport {
     child: pw.Text(text, style: _style(9, bold: true, color: _colors.muted)),
   );
 
-  pw.Widget _divider() => pw.Divider(color: _pdf(_colors.border), thickness: 0.75, height: 1);
+  pw.Widget _divider() =>
+      pw.Divider(color: _pdf(_colors.border), thickness: 0.75, height: 1);
 
   pw.Widget _blockerChip() => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -696,7 +876,10 @@ class PdfReport {
       color: _pdf(_colors.blockerFill),
       borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
     ),
-    child: pw.Text(strings.blockerFlag, style: _style(8, bold: true, color: _colors.onBlocker)),
+    child: pw.Text(
+      strings.blockerFlag,
+      style: _style(8, bold: true, color: _colors.onBlocker),
+    ),
   );
 
   /// What a response rule said about a call: its name, or `type = 2`, and
@@ -771,12 +954,20 @@ class PdfReport {
       color: _pdf(_colors.status4xxTint),
       borderRadius: const pw.BorderRadius.all(pw.Radius.circular(3)),
     ),
-    child: pw.Text(text, style: _style(7.5, bold: true, color: _colors.status4xx)),
+    child: pw.Text(
+      text,
+      style: _style(7.5, bold: true, color: _colors.status4xx),
+    ),
   );
 
   /// Plain text that may be in another script than the report: notes, app
   /// and device names. See [_lines].
-  pw.Widget _text(String text, double size, {bool bold = false, ui.Color? color}) => _lines(
+  pw.Widget _text(
+    String text,
+    double size, {
+    bool bold = false,
+    ui.Color? color,
+  }) => _lines(
     text,
     style: _style(size, bold: bold, color: color),
     arabic: _style(size, bold: bold, color: color, arabicFirst: true),
@@ -785,7 +976,12 @@ class PdfReport {
 
   /// Routes, URLs, methods and bodies: monospace, left to right. A line
   /// with Arabic in it is set as [_lines] says.
-  pw.Widget _mono(String text, double size, {ui.Color? color, bool medium = false}) => _lines(
+  pw.Widget _mono(
+    String text,
+    double size, {
+    ui.Color? color,
+    bool medium = false,
+  }) => _lines(
     text,
     style: _monoStyle(size, color: color, medium: medium),
     arabic: _style(size, color: color, arabicFirst: true),
@@ -809,9 +1005,16 @@ class PdfReport {
   ///   text word by word from the end.
   ///
   /// [fill] spans the full width, for text aligned to the report's side.
-  pw.Widget _lines(String text, {required pw.TextStyle style, required pw.TextStyle arabic, bool fill = false}) {
+  pw.Widget _lines(
+    String text, {
+    required pw.TextStyle style,
+    required pw.TextStyle arabic,
+    bool fill = false,
+  }) {
     final plain = _drawable(text);
-    if (!_arabic.hasMatch(plain)) return _line(plain, style, rtl: false, fill: fill);
+    if (!_arabic.hasMatch(plain)) {
+      return _line(plain, style, rtl: false, fill: fill);
+    }
     final lines = plain.split('\n');
     final drawn = [
       for (final line in lines)
@@ -837,8 +1040,17 @@ class PdfReport {
     );
   }
 
-  pw.Widget _line(String text, pw.TextStyle style, {required bool rtl, required bool fill}) {
-    final line = pw.Text(text, style: style, textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left);
+  pw.Widget _line(
+    String text,
+    pw.TextStyle style, {
+    required bool rtl,
+    required bool fill,
+  }) {
+    final line = pw.Text(
+      text,
+      style: style,
+      textAlign: _rtl ? pw.TextAlign.right : pw.TextAlign.left,
+    );
     return pw.Directionality(
       textDirection: rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
       child: fill ? pw.SizedBox(width: double.infinity, child: line) : line,
@@ -865,7 +1077,10 @@ class PdfReport {
   String _visual(String line) {
     try {
       return String.fromCharCodes([
-        for (final paragraph in bidi.BidiString.fromLogical(_bidiSafe(line)).paragraphs) ...paragraph.bidiText,
+        for (final paragraph in bidi.BidiString.fromLogical(
+          _bidiSafe(line),
+        ).paragraphs)
+          ...paragraph.bidiText,
       ]);
     } on Object catch (error) {
       _cannotSetRightToLeft(error);
@@ -875,7 +1090,12 @@ class PdfReport {
 
   // pdf picks the face from fontWeight: with fontNormal set, a `font:` alone
   // is ignored and every text would come out regular.
-  pw.TextStyle _style(double size, {bool bold = false, ui.Color? color, bool arabicFirst = false}) => pw.TextStyle(
+  pw.TextStyle _style(
+    double size, {
+    bool bold = false,
+    ui.Color? color,
+    bool arabicFirst = false,
+  }) => pw.TextStyle(
     fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
     fontNormal: arabicFirst ? _f.arabic : _f.sans,
     fontBold: arabicFirst ? _f.arabicBold : _f.sansBold,
@@ -885,7 +1105,11 @@ class PdfReport {
     color: _pdf(color ?? _colors.text),
   );
 
-  pw.TextStyle _monoStyle(double size, {ui.Color? color, bool medium = false}) => pw.TextStyle(
+  pw.TextStyle _monoStyle(
+    double size, {
+    ui.Color? color,
+    bool medium = false,
+  }) => pw.TextStyle(
     font: medium ? _f.monoMedium : _f.mono,
     fontFallback: _f.monoFallback,
     fontSize: size,
@@ -927,13 +1151,19 @@ class PdfReport {
         out.write(' ');
       } else {
         out.write(_standIn);
-        if (_regional(rune) && i + 1 < runes.length && _regional(runes[i + 1])) i++;
+        if (_regional(rune) &&
+            i + 1 < runes.length &&
+            _regional(runes[i + 1])) {
+          i++;
+        }
         // The rest of the emoji: its modifiers, and what a joiner adds.
         while (i + 1 < runes.length) {
           final next = runes[i + 1];
           if (!_f.drawable(next) && _emojiPart(next)) {
             i++;
-          } else if (next == 0x200D && i + 2 < runes.length && !_f.drawable(runes[i + 2])) {
+          } else if (next == 0x200D &&
+              i + 2 < runes.length &&
+              !_f.drawable(runes[i + 2])) {
             i += 2;
           } else {
             break;
@@ -1031,7 +1261,11 @@ class PdfReport {
   /// A line that [_forBidi] cannot set right to left, drawn left to right:
   /// in visual order if the bidi package takes the line as a whole, as it
   /// is otherwise.
-  pw.Widget _rightToLeft(String line, pw.TextStyle style, {required bool fill}) {
+  pw.Widget _rightToLeft(
+    String line,
+    pw.TextStyle style, {
+    required bool fill,
+  }) {
     final safe = _forBidi(line, style);
     return safe != null
         ? _line(safe, style, rtl: true, fill: fill)
@@ -1044,14 +1278,20 @@ class PdfReport {
   void _cannotSetRightToLeft(Object error) {
     if (_warned) return;
     _warned = true;
-    TidyLog.w('PDF report: a right-to-left line is drawn left to right', tag: 'qa_lens', error: error);
+    TidyLog.w(
+      'PDF report: a right-to-left line is drawn left to right',
+      tag: 'qa_lens',
+      error: error,
+    );
   }
 
   /// The bidi package that pdf runs right-to-left text through fails on a
   /// line that starts with a character such as "…", "½" or "ﬁ". A tester's
   /// note can start that way, so such a line gets a leading space.
-  static String _bidiSafe(String text) =>
-      [for (final line in _plain(text).split('\n')) _bidiParses(line) ? line : ' $line'].join('\n');
+  static String _bidiSafe(String text) => [
+    for (final line in _plain(text).split('\n'))
+      _bidiParses(line) ? line : ' $line',
+  ].join('\n');
 
   static bool _bidiParses(String line) => _bidiFailure(line) == null;
 
@@ -1069,7 +1309,9 @@ class PdfReport {
 
   static PdfColor _pdf(ui.Color color) => PdfColor.fromInt(color.toARGB32());
 
-  static String _pathOf(Uri uri) => uri.hasQuery ? '${uri.path}?${uri.query}' : (uri.path.isEmpty ? '/' : uri.path);
+  static String _pathOf(Uri uri) => uri.hasQuery
+      ? '${uri.path}?${uri.query}'
+      : (uri.path.isEmpty ? '/' : uri.path);
 
   /// Keeps one-line cells on one line; the full text is in the HTML report.
   /// [text], made [_drawable], cut to [max] characters (runes, not UTF-16
@@ -1088,7 +1330,10 @@ class PdfReport {
   static final _mark = RegExp(r'^\p{M}$', unicode: true);
 
   /// Whether [rune] belongs to the character before it.
-  static bool _attached(int rune) => rune == 0x200D || _emojiPart(rune) || _mark.hasMatch(String.fromCharCode(rune));
+  static bool _attached(int rune) =>
+      rune == 0x200D ||
+      _emojiPart(rune) ||
+      _mark.hasMatch(String.fromCharCode(rune));
 
   /// [kept] and "…". A space comes between them after a character the
   /// Arabic face does not have: pdf draws that one alone, and "…" would
@@ -1139,7 +1384,8 @@ class _Fonts {
 
   pw.Font get sans => _rtl ? arabic : latin;
   pw.Font get sansBold => _rtl ? arabicBold : latinBold;
-  List<pw.Font> get sansFallback => _rtl ? [latin, latinBold, mono] : [arabic, arabicBold, mono];
+  List<pw.Font> get sansFallback =>
+      _rtl ? [latin, latinBold, mono] : [arabic, arabicBold, mono];
   List<pw.Font> get arabicFallback => [latin, latinBold, mono];
   List<pw.Font> get monoFallback => [latin, arabic];
 
@@ -1163,7 +1409,8 @@ class _AdvanceFont extends pw.TtfFont {
   _AdvanceFont(super.data);
 
   @override
-  PdfFont buildFont(PdfDocument pdfDocument) => _AdvancePdfFont(pdfDocument, data);
+  PdfFont buildFont(PdfDocument pdfDocument) =>
+      _AdvancePdfFont(pdfDocument, data);
 }
 
 class _AdvancePdfFont extends PdfTtfFont {
@@ -1172,6 +1419,10 @@ class _AdvancePdfFont extends PdfTtfFont {
   @override
   PdfFontMetrics glyphMetrics(int charCode) {
     final metrics = super.glyphMetrics(charCode);
-    return metrics.copyWith(left: 0, right: metrics.advanceWidth, leftBearing: 0);
+    return metrics.copyWith(
+      left: 0,
+      right: metrics.advanceWidth,
+      leftBearing: 0,
+    );
   }
 }
