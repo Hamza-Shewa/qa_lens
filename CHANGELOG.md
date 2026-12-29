@@ -1,4 +1,4 @@
-## Unreleased
+## 0.6.1
 
 - Fix: in a `Router` app the route shown was the router's URL, which go_router's `context.push` (and a plain `Navigator.push`) does not change: three screens in, a capture still named the first one. The full path of screens is now shown first (`/home/ads/ad`), an open dialog or sheet included, and the URL under it in the capture's details and both reports. Captures already saved show it too. `RouteInfo.display` is now always the path; `RouteInfo.location` still holds the URL.
 - Fix: the captures list and the PDF contents cut the end off a long route, which is the screen itself. They now wrap it.
