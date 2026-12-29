@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/semantic_id.dart';
 import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
@@ -15,7 +16,12 @@ import 'widgets/qa_chip.dart';
 
 /// The saved captures, newest first (design MASTER §5.3).
 class CapturesPage extends StatefulWidget {
-  const CapturesPage({super.key, required this.controller, this.reportButton, this.onEdit});
+  const CapturesPage({
+    super.key,
+    required this.controller,
+    this.reportButton,
+    this.onEdit,
+  });
 
   static const routeName = 'qa_lens/captures';
 
@@ -43,7 +49,9 @@ class _CapturesPageState extends State<CapturesPage> {
   QaLensController get _controller => widget.controller;
 
   Future<Uint8List?> _thumbnail(Capture capture) =>
-      _thumbnails[capture] ??= capture.hasScreenshot ? _controller.screenshotOf(capture.id) : Future.value();
+      _thumbnails[capture] ??= capture.hasScreenshot
+      ? _controller.screenshotOf(capture.id)
+      : Future.value();
 
   /// Whether [capture] was deleted. On failure the tester is told, and a
   /// swiped card slides back.
@@ -53,7 +61,12 @@ class _CapturesPageState extends State<CapturesPage> {
     try {
       await _controller.delete(capture);
     } on Object catch (error, stack) {
-      TidyLog.e('Could not delete the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+      TidyLog.e(
+        'Could not delete the capture',
+        tag: 'qa_lens',
+        error: error,
+        stackTrace: stack,
+      );
       _tell(messenger, strings.deleteFailed);
       return false;
     }
@@ -64,7 +77,10 @@ class _CapturesPageState extends State<CapturesPage> {
           content: Text(strings.captureDeleted),
           duration: const Duration(seconds: 5),
           persist: false,
-          action: SnackBarAction(label: strings.undo, onPressed: () => _undo(messenger, strings)),
+          action: _UndoAction(
+            label: strings.undo,
+            onPressed: () => _undo(messenger, strings),
+          ),
         ),
       );
     return true;
@@ -72,18 +88,27 @@ class _CapturesPageState extends State<CapturesPage> {
 
   /// The snack bar is gone by the time the save ends, so [messenger] and
   /// [strings] are taken when Undo is tapped.
-  Future<void> _undo(ScaffoldMessengerState messenger, QaStrings strings) async {
+  Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    QaStrings strings,
+  ) async {
     try {
       await _controller.undoDelete();
     } on Object catch (error, stack) {
-      TidyLog.e('Could not restore the capture', tag: 'qa_lens', error: error, stackTrace: stack);
+      TidyLog.e(
+        'Could not restore the capture',
+        tag: 'qa_lens',
+        error: error,
+        stackTrace: stack,
+      );
       _tell(messenger, strings.undoFailed);
     }
   }
 
-  static void _tell(ScaffoldMessengerState messenger, String message) => messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), persist: false));
+  static void _tell(ScaffoldMessengerState messenger, String message) =>
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message), persist: false));
 
   Future<void> _clearAll() async {
     final strings = QaStrings.of(context);
@@ -95,12 +120,15 @@ class _CapturesPageState extends State<CapturesPage> {
         title: Text(strings.clearAllTitle(count)),
         content: Text(strings.cannotBeUndone),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(strings.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(strings.cancel),
+          ).withId('qa_lens.captures.clear_all_cancel'),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: colors.blockerText),
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.delete),
-          ),
+          ).withId('qa_lens.captures.clear_all_confirm'),
         ],
       ),
     );
@@ -109,7 +137,12 @@ class _CapturesPageState extends State<CapturesPage> {
     try {
       await _controller.clear();
     } on Object catch (error, stack) {
-      TidyLog.e('Could not delete the captures', tag: 'qa_lens', error: error, stackTrace: stack);
+      TidyLog.e(
+        'Could not delete the captures',
+        tag: 'qa_lens',
+        error: error,
+        stackTrace: stack,
+      );
       _tell(messenger, strings.deleteFailed);
     } finally {
       // Some may be gone even when it failed half way.
@@ -117,13 +150,22 @@ class _CapturesPageState extends State<CapturesPage> {
     }
   }
 
-  Future<void> _setCause(Capture capture, CapturedCall call, QaIssueOrigin? cause) async {
+  Future<void> _setCause(
+    Capture capture,
+    CapturedCall call,
+    QaIssueOrigin? cause,
+  ) async {
     final messenger = ScaffoldMessenger.of(context);
     final strings = QaStrings.of(context);
     try {
       await _controller.setCallCause(capture, call.id, cause);
     } on Object catch (error, stack) {
-      TidyLog.e('Could not save the cause of a call', tag: 'qa_lens', error: error, stackTrace: stack);
+      TidyLog.e(
+        'Could not save the cause of a call',
+        tag: 'qa_lens',
+        error: error,
+        stackTrace: stack,
+      );
       _tell(messenger, strings.causeSaveFailed);
     }
   }
@@ -137,7 +179,10 @@ class _CapturesPageState extends State<CapturesPage> {
         builder: (_) => ListenableBuilder(
           listenable: _controller,
           builder: (_, _) {
-            shown = _controller.captures.firstWhere((c) => c.id == shown.id, orElse: () => shown);
+            shown = _controller.captures.firstWhere(
+              (c) => c.id == shown.id,
+              orElse: () => shown,
+            );
             final current = shown;
             return CaptureDetailPage(
               capture: current,
@@ -166,14 +211,19 @@ class _CapturesPageState extends State<CapturesPage> {
         _thumbnails.removeWhere((capture, _) => !live.contains(capture));
         return Scaffold(
           appBar: AppBar(
+            leading: ModalRoute.of(context)?.impliesAppBarDismissal ?? false
+                ? const BackButton().asLeading('qa_lens.captures.back')
+                : null,
             title: Text(strings.captures),
             actions: [
               if (captures.isNotEmpty)
                 TextButton(
-                  style: TextButton.styleFrom(foregroundColor: colors.blockerText),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.blockerText,
+                  ),
                   onPressed: _clearAll,
                   child: Text(strings.clearAll),
-                ),
+                ).withId('qa_lens.captures.clear_all'),
               const SizedBox(width: 8),
             ],
           ),
@@ -182,7 +232,11 @@ class _CapturesPageState extends State<CapturesPage> {
             children: [
               if (!_controller.config.redact)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 16, end: 16, bottom: 8),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 16,
+                    end: 16,
+                    bottom: 8,
+                  ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: SecretsVisibleChip(
@@ -203,12 +257,14 @@ class _CapturesPageState extends State<CapturesPage> {
                           const SizedBox(height: 8),
                           Text(
                             strings.deleteHint,
-                            style: Theme.of(context).textTheme.bodySmall!.copyWith(color: colors.muted),
+                            style: Theme.of(context).textTheme.bodySmall!
+                                .copyWith(color: colors.muted),
                           ),
                           const SizedBox(height: 12),
-                          for (final capture in captures) ...[
+                          for (final (i, capture) in captures.indexed) ...[
                             _CaptureCard(
                               key: ValueKey(capture.id),
+                              index: i,
                               capture: capture,
                               thumbnail: _thumbnail(capture),
                               onTap: () => _open(capture),
@@ -227,7 +283,10 @@ class _CapturesPageState extends State<CapturesPage> {
                   ),
                   child: SafeArea(
                     top: false,
-                    child: Padding(padding: const EdgeInsets.all(16), child: widget.reportButton),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: widget.reportButton,
+                    ),
                   ),
                 ),
             ],
@@ -236,6 +295,23 @@ class _CapturesPageState extends State<CapturesPage> {
       },
     );
   }
+}
+
+/// Undo with a semantic ID. It stays the `action` of the snack bar, which moves
+/// it under the message when the text is large.
+class _UndoAction extends SnackBarAction {
+  const _UndoAction({required super.label, required super.onPressed});
+
+  @override
+  State<SnackBarAction> createState() => _UndoActionState();
+}
+
+class _UndoActionState extends State<SnackBarAction> {
+  @override
+  Widget build(BuildContext context) => SnackBarAction(
+    label: widget.label,
+    onPressed: widget.onPressed,
+  ).withId('qa_lens.captures.undo');
 }
 
 class _SummaryChips extends StatelessWidget {
@@ -253,9 +329,17 @@ class _SummaryChips extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        QaChip(label: strings.captureCount(captures.length), color: colors.text, tint: colors.sunken),
+        QaChip(
+          label: strings.captureCount(captures.length),
+          color: colors.text,
+          tint: colors.sunken,
+        ),
         if (blockers > 0)
-          QaChip(label: strings.blockerCount(blockers), color: colors.blockerText, tint: colors.blockerTint),
+          QaChip(
+            label: strings.blockerCount(blockers),
+            color: colors.blockerText,
+            tint: colors.blockerTint,
+          ),
         if (failed > 0) QaChip.failed(context, strings.failedCalls(failed)),
       ],
     );
@@ -265,12 +349,15 @@ class _SummaryChips extends StatelessWidget {
 class _CaptureCard extends StatelessWidget {
   const _CaptureCard({
     super.key,
+    required this.index,
     required this.capture,
     required this.thumbnail,
     required this.onTap,
     required this.onDelete,
   });
 
+  /// The place in the list, 0 for the newest.
+  final int index;
   final Capture capture;
   final Future<Uint8List?> thumbnail;
   final VoidCallback onTap;
@@ -301,7 +388,9 @@ class _CaptureCard extends StatelessWidget {
     final colors = QaColors.of(context);
     final text = Theme.of(context).textTheme;
     final failed = capture.failedCalls;
-    final overflows = capture.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
+    final overflows = capture.layoutIssues
+        .where((i) => i.kind == LayoutIssueKind.overflow)
+        .length;
     final dups = capture.possibleDuplicates;
     final note = capture.note;
 
@@ -312,7 +401,10 @@ class _CaptureCard extends StatelessWidget {
       confirmDismiss: (_) => onDelete(),
       background: const SizedBox.shrink(),
       secondaryBackground: Container(
-        decoration: BoxDecoration(color: colors.blockerFill, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(
+          color: colors.blockerFill,
+          borderRadius: BorderRadius.circular(12),
+        ),
         padding: const EdgeInsetsDirectional.only(end: 24),
         alignment: AlignmentDirectional.centerEnd,
         child: Row(
@@ -320,7 +412,10 @@ class _CaptureCard extends StatelessWidget {
           children: [
             Icon(Icons.delete_outline, color: colors.onBlocker),
             const SizedBox(width: 8),
-            Text(strings.delete, style: text.labelLarge!.copyWith(color: colors.onBlocker)),
+            Text(
+              strings.delete,
+              style: text.labelLarge!.copyWith(color: colors.onBlocker),
+            ),
           ],
         ),
       ),
@@ -332,19 +427,28 @@ class _CaptureCard extends StatelessWidget {
         child: Stack(
           children: [
             Semantics(
+              identifier: 'qa_lens.captures.open_$index',
               container: true,
               button: true,
               label: _semantics(strings),
               // ExcludeSemantics hides the InkWell's own tap, so give it here.
               onTap: onTap,
-              customSemanticsActions: {CustomSemanticsAction(label: strings.delete): () => unawaited(onDelete())},
+              customSemanticsActions: {
+                CustomSemanticsAction(label: strings.delete): () =>
+                    unawaited(onDelete()),
+              },
               child: ExcludeSemantics(
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
                   onTap: onTap,
                   child: Padding(
                     // The end side leaves room for the 48dp bin button.
-                    padding: const EdgeInsetsDirectional.fromSTEB(12, 12, 48, 12),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      12,
+                      12,
+                      48,
+                      12,
+                    ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -359,7 +463,9 @@ class _CaptureCard extends StatelessWidget {
                                 child: Text(
                                   // Not cut: the end is the screen itself.
                                   capture.route.display,
-                                  textAlign: Directionality.of(context) == TextDirection.rtl
+                                  textAlign:
+                                      Directionality.of(context) ==
+                                          TextDirection.rtl
                                       ? TextAlign.right
                                       : TextAlign.left,
                                   style: TextStyle(
@@ -384,7 +490,10 @@ class _CaptureCard extends StatelessWidget {
                               else
                                 Text(
                                   strings.noNote,
-                                  style: text.bodyMedium!.copyWith(color: colors.muted, fontStyle: FontStyle.italic),
+                                  style: text.bodyMedium!.copyWith(
+                                    color: colors.muted,
+                                    fontStyle: FontStyle.italic,
+                                  ),
                                 ),
                               const SizedBox(height: 8),
                               Wrap(
@@ -393,22 +502,38 @@ class _CaptureCard extends StatelessWidget {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   Text(
-                                    strings.callsMeta(strings.time(capture.createdAt), capture.calls.length),
+                                    strings.callsMeta(
+                                      strings.time(capture.createdAt),
+                                      capture.calls.length,
+                                    ),
                                     style: text.labelSmall,
                                   ),
                                   if (failed > 0)
-                                    QaChip.failed(context, strings.failed(failed))
+                                    QaChip.failed(
+                                      context,
+                                      strings.failed(failed),
+                                    )
                                   else if (overflows > 0)
-                                    QaChip.warning(context, strings.overflows(overflows)),
-                                  if (capture.blocker) QaChip.blocker(context, strings.blocker),
-                                  QaChip.responsible(context, capture.responsible),
+                                    QaChip.warning(
+                                      context,
+                                      strings.overflows(overflows),
+                                    ),
+                                  if (capture.blocker)
+                                    QaChip.blocker(context, strings.blocker),
+                                  QaChip.responsible(
+                                    context,
+                                    capture.responsible,
+                                  ),
                                 ],
                               ),
                               if (dups > 0) ...[
                                 const SizedBox(height: 6),
                                 Align(
                                   alignment: AlignmentDirectional.centerStart,
-                                  child: QaChip.duplicate(context, strings.possibleDuplicates(dups)),
+                                  child: QaChip.duplicate(
+                                    context,
+                                    strings.possibleDuplicates(dups),
+                                  ),
                                 ),
                               ],
                             ],
@@ -426,19 +551,26 @@ class _CaptureCard extends StatelessWidget {
               child: IconButton(
                 tooltip: strings.deleteCapture,
                 onPressed: () => unawaited(onDelete()),
-                style: IconButton.styleFrom(foregroundColor: colors.muted, minimumSize: const Size.square(48)),
+                style: IconButton.styleFrom(
+                  foregroundColor: colors.muted,
+                  minimumSize: const Size.square(48),
+                ),
                 icon: const Icon(Icons.delete_outline),
-              ),
+              ).withId('qa_lens.captures.delete_$index'),
             ),
           ],
         ),
       ),
-    );
+    ).withGroupId('qa_lens.captures.card_$index');
   }
 }
 
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.future, required this.width, required this.height});
+  const _Thumbnail({
+    required this.future,
+    required this.width,
+    required this.height,
+  });
 
   final Future<Uint8List?> future;
   final double width;
@@ -461,8 +593,15 @@ class _Thumbnail extends StatelessWidget {
           future: future,
           builder: (context, snapshot) {
             final png = snapshot.data;
-            if (png == null) return Icon(Icons.image_outlined, color: colors.muted, size: 20);
-            return Image.memory(png, fit: BoxFit.cover, cacheWidth: (width * 3).round(), gaplessPlayback: true);
+            if (png == null) {
+              return Icon(Icons.image_outlined, color: colors.muted, size: 20);
+            }
+            return Image.memory(
+              png,
+              fit: BoxFit.cover,
+              cacheWidth: (width * 3).round(),
+              gaplessPlayback: true,
+            );
           },
         ),
       ),
@@ -491,8 +630,15 @@ class _Empty extends StatelessWidget {
               child: Container(
                 width: 96,
                 height: 96,
-                decoration: BoxDecoration(color: colors.accentTint, shape: BoxShape.circle),
-                child: Icon(failed ? Icons.error_outline : Icons.photo_camera_outlined, size: 40, color: colors.accent),
+                decoration: BoxDecoration(
+                  color: colors.accentTint,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  failed ? Icons.error_outline : Icons.photo_camera_outlined,
+                  size: 40,
+                  color: colors.accent,
+                ),
               ),
             ),
             const SizedBox(height: 24),
@@ -508,7 +654,10 @@ class _Empty extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: Text(strings.backToApp)),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: Text(strings.backToApp),
+            ).withId('qa_lens.captures.back_to_app'),
           ],
         ),
       ),
