@@ -142,6 +142,28 @@ void main() {
     );
   });
 
+  test('the contents and the capture name the screen on top, then the router URL', () async {
+    final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [
+      ReportEntry(
+        Capture(
+          id: 'deep',
+          createdAt: DateTime(2026, 12, 4),
+          route: const RouteInfo(path: '/storeMenu/orderListPage', location: '/storeMenu'),
+          environment: env,
+        ),
+      ),
+    ]);
+
+    expect(page, contains('<a href="#c1" dir="ltr">/storeMenu/orderListPage</a>'));
+    expect(
+      page,
+      contains(
+        '<code class="route" dir="ltr">/storeMenu/orderListPage</code>'
+        '<p class="muted mono" dir="ltr">/storeMenu</p>',
+      ),
+    );
+  });
+
   test('a rule\'s verdict is coloured by what it says, not by the status code', () async {
     final page = await HtmlReport(strings: const QaStringsEn(), encode: fakeEncode).html(info(), [
       entryWith([judged(1, 500, QaOutcome.error, 'type = 2'), judged(2, 404, QaOutcome.success, 'type = 1')]),

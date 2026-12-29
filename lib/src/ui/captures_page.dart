@@ -357,9 +357,8 @@ class _CaptureCard extends StatelessWidget {
                               Directionality(
                                 textDirection: TextDirection.ltr,
                                 child: Text(
+                                  // Not cut: the end is the screen itself.
                                   capture.route.display,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   textAlign: Directionality.of(context) == TextDirection.rtl
                                       ? TextAlign.right
                                       : TextAlign.left,

@@ -190,8 +190,15 @@ void main() {
 
     final info = resolver().resolveNow().info;
     expect(info.location, '/ads/7?tab=info');
-    expect(info.display, '/ads/7?tab=info');
     expect(info.path, '/ads/7');
+
+    // A pushed screen does not change the router's URL (go_router's
+    // `context.push` behaves the same), so the URL alone names the wrong one.
+    tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed('checkout');
+    await tester.pumpAndSettle();
+    final pushed = resolver().resolveNow().info;
+    expect(pushed.location, '/ads/7?tab=info');
+    expect(pushed.display, '/ads/7/checkout');
   });
 
   testWidgets('the same screen pushed again is a new current route', (
@@ -260,6 +267,7 @@ class _PagesDelegate extends RouterDelegate<Uri>
   @override
   Widget build(BuildContext context) => Navigator(
     key: navigatorKey,
+    onGenerateRoute: named,
     pages: [
       const MaterialPage<void>(name: '/', child: Page('root')),
       for (final segment in _uri.pathSegments)

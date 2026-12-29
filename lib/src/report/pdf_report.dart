@@ -228,7 +228,7 @@ class PdfReport {
     final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
     return _tableRow([
       pw.SizedBox(width: 22, child: pw.Text('$n', style: _style(9.5))),
-      pw.Expanded(flex: 5, child: _mono(_cut(c.route.display, 48), 9.5)),
+      pw.Expanded(flex: 5, child: _mono(_cut(c.route.display, _routeChars), 9.5)),
       pw.SizedBox(width: 44, child: _mono(strings.time(c.createdAt), 9.5)),
       pw.Expanded(
         flex: 6,
@@ -299,9 +299,9 @@ class PdfReport {
       ),
       pw.SizedBox(height: 6),
       _mono(_cut(c.route.display, _routeChars), 11),
-      if (c.route.location != null && c.route.location != c.route.path) ...[
+      if (c.route.location case final url? when url != c.route.path) ...[
         pw.SizedBox(height: 2),
-        _mono(_cut(c.route.path, _routeChars), 9, color: _colors.muted),
+        _mono(_cut(url, _routeChars), 9, color: _colors.muted),
       ],
     ],
   );

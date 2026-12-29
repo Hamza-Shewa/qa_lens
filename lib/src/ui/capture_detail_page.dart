@@ -89,9 +89,9 @@ class CaptureDetailPage extends StatelessWidget {
                         label: '${strings.route}: ${capture.route.display}',
                         child: ExcludeSemantics(child: CodeBox(text: capture.route.display, size: 13)),
                       ),
-                      if (capture.route.location != null && capture.route.location != capture.route.path) ...[
+                      if (capture.route.location case final url? when url != capture.route.path) ...[
                         const SizedBox(height: 4),
-                        CodeBox(text: capture.route.path, size: 12, color: colors.muted),
+                        CodeBox(text: url, size: 12, color: colors.muted),
                       ],
                       const SizedBox(height: 8),
                       Text(strings.dateTime(capture.createdAt), style: text.bodySmall),
