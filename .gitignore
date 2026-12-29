@@ -32,3 +32,6 @@ migrate_working_dir/
 
 # Design and review notes: kept local, never committed or published.
 /design/
+
+# Preflight and golden test output
+test/**/failures/

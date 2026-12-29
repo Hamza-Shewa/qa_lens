@@ -42,6 +42,11 @@ dependencies:
   tidy_log: ^0.3.0
 
 dev_dependencies:
+  flutter_standards_ui_test:
+    git:
+      url: https://github.com/Hamza-Shewa/flutter-standards.git
+      path: packages/ui_test
+      ref: a3fb5f3e7b3c4354932b62d4e40186211543d839
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

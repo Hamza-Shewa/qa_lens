@@ -1,3 +1,6 @@
+@Tags(['regression'])
+library;
+
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -22,20 +25,30 @@ class AdDetailsPage extends StatelessWidget {
 final rootKey = GlobalKey();
 final navKey = GlobalKey<NavigatorState>();
 
-RouteResolver resolver() => RouteResolver(() => rootKey.currentContext as Element?);
+RouteResolver resolver() =>
+    RouteResolver(() => rootKey.currentContext as Element?);
 
-Route<void> named(RouteSettings settings) =>
-    MaterialPageRoute(settings: settings, builder: (_) => Page(settings.name ?? '?'));
-
-Future<void> pumpApp(WidgetTester tester, {String? initialRoute}) => tester.pumpWidget(
-  KeyedSubtree(
-    key: rootKey,
-    child: MaterialApp(navigatorKey: navKey, initialRoute: initialRoute, onGenerateRoute: named),
-  ),
+Route<void> named(RouteSettings settings) => MaterialPageRoute(
+  settings: settings,
+  builder: (_) => Page(settings.name ?? '?'),
 );
 
+Future<void> pumpApp(WidgetTester tester, {String? initialRoute}) =>
+    tester.pumpWidget(
+      KeyedSubtree(
+        key: rootKey,
+        child: MaterialApp(
+          navigatorKey: navKey,
+          initialRoute: initialRoute,
+          onGenerateRoute: named,
+        ),
+      ),
+    );
+
 void main() {
-  testWidgets('named pushes join into one path, the root "/" adds nothing', (tester) async {
+  testWidgets('named pushes join into one path, the root "/" adds nothing', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
     for (final name in ['home', 'ads', '/ad/']) {
       navKey.currentState!.pushNamed(name);
@@ -49,11 +62,17 @@ void main() {
     expect(snapshot.current!.settings.name, '/ad/');
   });
 
-  testWidgets('a route without a name shows the screen widget type', (tester) async {
+  testWidgets('a route without a name shows the screen widget type', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
-    navKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => const AdDetailsPage()));
+    navKey.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const AdDetailsPage()),
+    );
     await tester.pumpAndSettle();
-    navKey.currentState!.push(CupertinoPageRoute<void>(builder: (_) => const Page('c')));
+    navKey.currentState!.push(
+      CupertinoPageRoute<void>(builder: (_) => const Page('c')),
+    );
     await tester.pumpAndSettle();
 
     expect(resolver().resolveNow().info.path, '/login/AdDetailsPage/Page');
@@ -69,7 +88,9 @@ void main() {
     expect(resolver().resolveNow().info.path, '/home/ads');
   });
 
-  testWidgets('a popped route leaves the path, even mid-animation', (tester) async {
+  testWidgets('a popped route leaves the path, even mid-animation', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
     navKey.currentState!.pushNamed('home');
     await tester.pumpAndSettle();
@@ -79,7 +100,9 @@ void main() {
     expect(resolver().resolveNow().info.path, '/login');
   });
 
-  testWidgets('a dialog and a bottom sheet are added after the screen', (tester) async {
+  testWidgets('a dialog and a bottom sheet are added after the screen', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
     final context = navKey.currentContext!;
 
@@ -94,55 +117,68 @@ void main() {
 
     navKey.currentState!.pop();
     await tester.pumpAndSettle();
-    unawaited(showModalBottomSheet<void>(context: context, builder: (_) => const Text('sheet')));
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (_) => const Text('sheet'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(resolver().resolveNow().info.path, '/login › BottomSheet');
   });
 
-  testWidgets('a nested navigator on screen adds its own segments; hidden tabs do not', (tester) async {
-    final feedKey = GlobalKey<NavigatorState>();
-    Widget tab(String first, {Key? key}) => Navigator(key: key, initialRoute: first, onGenerateRoute: named);
-    await tester.pumpWidget(
-      KeyedSubtree(
-        key: rootKey,
-        child: MaterialApp(
-          navigatorKey: navKey,
-          onGenerateRoute: named,
-          home: Scaffold(
-            body: IndexedStack(
-              // The visible tab is not the first one, so picking "the first
-              // nested navigator" would give the wrong path.
-              index: 1,
-              children: [
-                tab('settings'),
-                tab('feed', key: feedKey),
-              ],
+  testWidgets(
+    'a nested navigator on screen adds its own segments; hidden tabs do not',
+    (tester) async {
+      final feedKey = GlobalKey<NavigatorState>();
+      Widget tab(String first, {Key? key}) =>
+          Navigator(key: key, initialRoute: first, onGenerateRoute: named);
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: rootKey,
+          child: MaterialApp(
+            navigatorKey: navKey,
+            onGenerateRoute: named,
+            home: Scaffold(
+              body: IndexedStack(
+                // The visible tab is not the first one, so picking "the first
+                // nested navigator" would give the wrong path.
+                index: 1,
+                children: [
+                  tab('settings'),
+                  tab('feed', key: feedKey),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    feedKey.currentState!.pushNamed('post');
-    await tester.pumpAndSettle();
+      );
+      feedKey.currentState!.pushNamed('post');
+      await tester.pumpAndSettle();
 
-    expect(resolver().resolveNow().info.path, '/feed/post');
+      expect(resolver().resolveNow().info.path, '/feed/post');
 
-    // A full screen route pushed on the outer navigator goes after the tab.
-    navKey.currentState!.pushNamed('ad');
-    await tester.pumpAndSettle();
-    final snapshot = resolver().resolveNow();
-    expect(snapshot.info.path, '/feed/post/ad');
-    expect(snapshot.current!.settings.name, 'ad');
-  });
+      // A full screen route pushed on the outer navigator goes after the tab.
+      navKey.currentState!.pushNamed('ad');
+      await tester.pumpAndSettle();
+      final snapshot = resolver().resolveNow();
+      expect(snapshot.info.path, '/feed/post/ad');
+      expect(snapshot.current!.settings.name, 'ad');
+    },
+  );
 
-  testWidgets('MaterialApp.router reports the real URL, query included', (tester) async {
+  testWidgets('MaterialApp.router reports the real URL, query included', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       KeyedSubtree(
         key: rootKey,
         child: MaterialApp.router(
           routerConfig: RouterConfig(
             routeInformationProvider: PlatformRouteInformationProvider(
-              initialRouteInformation: RouteInformation(uri: Uri.parse('/ads/7?tab=info')),
+              initialRouteInformation: RouteInformation(
+                uri: Uri.parse('/ads/7?tab=info'),
+              ),
             ),
             routeInformationParser: _UriParser(),
             routerDelegate: _PagesDelegate(),
@@ -158,7 +194,9 @@ void main() {
     expect(info.path, '/ads/7');
   });
 
-  testWidgets('the same screen pushed again is a new current route', (tester) async {
+  testWidgets('the same screen pushed again is a new current route', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
     navKey.currentState!.pushNamed('ad');
     await tester.pumpAndSettle();
@@ -173,21 +211,26 @@ void main() {
     expect(identical(first, second), isFalse);
   });
 
-  testWidgets('calls are tagged with the screen they started on, through the resolver', (tester) async {
-    await pumpApp(tester, initialRoute: '/login');
-    final r = resolver();
-    final log = CallLog()..currentRoute = () => r.resolve().current;
+  testWidgets(
+    'calls are tagged with the screen they started on, through the resolver',
+    (tester) async {
+      await pumpApp(tester, initialRoute: '/login');
+      final r = resolver();
+      final log = CallLog()..currentRoute = () => r.resolve().current;
 
-    log.start('GET', Uri.parse('https://qa/login-config'));
-    navKey.currentState!.pushNamed('ads');
-    await tester.pumpAndSettle();
-    log.start('GET', Uri.parse('https://qa/ads'));
+      log.start('GET', Uri.parse('https://qa/login-config'));
+      navKey.currentState!.pushNamed('ads');
+      await tester.pumpAndSettle();
+      log.start('GET', Uri.parse('https://qa/ads'));
 
-    final current = r.resolve().current!;
-    expect(log.callsOn(current).map((c) => c.uri.path), ['/ads']);
-  });
+      final current = r.resolve().current!;
+      expect(log.callsOn(current).map((c) => c.uri.path), ['/ads']);
+    },
+  );
 
-  testWidgets('resolve() reuses the answer until a frame passes', (tester) async {
+  testWidgets('resolve() reuses the answer until a frame passes', (
+    tester,
+  ) async {
     await pumpApp(tester, initialRoute: '/login');
     final r = resolver();
     expect(r.resolve().info.path, '/login');
@@ -201,10 +244,12 @@ void main() {
 
 class _UriParser extends RouteInformationParser<Uri> {
   @override
-  Future<Uri> parseRouteInformation(RouteInformation routeInformation) async => routeInformation.uri;
+  Future<Uri> parseRouteInformation(RouteInformation routeInformation) async =>
+      routeInformation.uri;
 }
 
-class _PagesDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
+class _PagesDelegate extends RouterDelegate<Uri>
+    with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
   @override
   final navigatorKey = GlobalKey<NavigatorState>();
   Uri _uri = Uri.parse('/');
@@ -217,7 +262,8 @@ class _PagesDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavigat
     key: navigatorKey,
     pages: [
       const MaterialPage<void>(name: '/', child: Page('root')),
-      for (final segment in _uri.pathSegments) MaterialPage<void>(name: segment, child: Page(segment)),
+      for (final segment in _uri.pathSegments)
+        MaterialPage<void>(name: segment, child: Page(segment)),
     ],
     onDidRemovePage: (_) {},
   );
