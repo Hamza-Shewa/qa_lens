@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/semantic_id.dart';
 import 'package:tidy_log/tidy_log.dart';
 
 import '../domain/capture.dart';
@@ -76,7 +77,7 @@ class _CapturesPageState extends State<CapturesPage> {
           content: Text(strings.captureDeleted),
           duration: const Duration(seconds: 5),
           persist: false,
-          action: SnackBarAction(
+          action: _UndoAction(
             label: strings.undo,
             onPressed: () => _undo(messenger, strings),
           ),
@@ -122,12 +123,12 @@ class _CapturesPageState extends State<CapturesPage> {
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(strings.cancel),
-          ),
+          ).withId('qa_lens.captures.clear_all_cancel'),
           TextButton(
             style: TextButton.styleFrom(foregroundColor: colors.blockerText),
             onPressed: () => Navigator.pop(context, true),
             child: Text(strings.delete),
-          ),
+          ).withId('qa_lens.captures.clear_all_confirm'),
         ],
       ),
     );
@@ -210,6 +211,9 @@ class _CapturesPageState extends State<CapturesPage> {
         _thumbnails.removeWhere((capture, _) => !live.contains(capture));
         return Scaffold(
           appBar: AppBar(
+            leading: ModalRoute.of(context)?.impliesAppBarDismissal ?? false
+                ? const BackButton().asLeading('qa_lens.captures.back')
+                : null,
             title: Text(strings.captures),
             actions: [
               if (captures.isNotEmpty)
@@ -219,7 +223,7 @@ class _CapturesPageState extends State<CapturesPage> {
                   ),
                   onPressed: _clearAll,
                   child: Text(strings.clearAll),
-                ),
+                ).withId('qa_lens.captures.clear_all'),
               const SizedBox(width: 8),
             ],
           ),
@@ -257,9 +261,10 @@ class _CapturesPageState extends State<CapturesPage> {
                                 .copyWith(color: colors.muted),
                           ),
                           const SizedBox(height: 12),
-                          for (final capture in captures) ...[
+                          for (final (i, capture) in captures.indexed) ...[
                             _CaptureCard(
                               key: ValueKey(capture.id),
+                              index: i,
                               capture: capture,
                               thumbnail: _thumbnail(capture),
                               onTap: () => _open(capture),
@@ -290,6 +295,23 @@ class _CapturesPageState extends State<CapturesPage> {
       },
     );
   }
+}
+
+/// Undo with a semantic ID. It stays the `action` of the snack bar, which moves
+/// it under the message when the text is large.
+class _UndoAction extends SnackBarAction {
+  const _UndoAction({required super.label, required super.onPressed});
+
+  @override
+  State<SnackBarAction> createState() => _UndoActionState();
+}
+
+class _UndoActionState extends State<SnackBarAction> {
+  @override
+  Widget build(BuildContext context) => SnackBarAction(
+    label: widget.label,
+    onPressed: widget.onPressed,
+  ).withId('qa_lens.captures.undo');
 }
 
 class _SummaryChips extends StatelessWidget {
@@ -327,12 +349,15 @@ class _SummaryChips extends StatelessWidget {
 class _CaptureCard extends StatelessWidget {
   const _CaptureCard({
     super.key,
+    required this.index,
     required this.capture,
     required this.thumbnail,
     required this.onTap,
     required this.onDelete,
   });
 
+  /// The place in the list, 0 for the newest.
+  final int index;
   final Capture capture;
   final Future<Uint8List?> thumbnail;
   final VoidCallback onTap;
@@ -402,6 +427,7 @@ class _CaptureCard extends StatelessWidget {
         child: Stack(
           children: [
             Semantics(
+              identifier: 'qa_lens.captures.open_$index',
               container: true,
               button: true,
               label: _semantics(strings),
@@ -530,12 +556,12 @@ class _CaptureCard extends StatelessWidget {
                   minimumSize: const Size.square(48),
                 ),
                 icon: const Icon(Icons.delete_outline),
-              ),
+              ).withId('qa_lens.captures.delete_$index'),
             ),
           ],
         ),
       ),
-    );
+    ).withGroupId('qa_lens.captures.card_$index');
   }
 }
 
@@ -631,7 +657,7 @@ class _Empty extends StatelessWidget {
             OutlinedButton(
               onPressed: () => Navigator.of(context).maybePop(),
               child: Text(strings.backToApp),
-            ),
+            ).withId('qa_lens.captures.back_to_app'),
           ],
         ),
       ),
