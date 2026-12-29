@@ -96,7 +96,7 @@ QaLens(
 ## How it works
 
 - **HTTP.** An `HttpOverrides` wraps every `dart:io` `HttpClient`, so Dio, package:http, Chopper, Retrofit and `NetworkImage` are captured with no interceptor. Your own `HttpOverrides` (a self-signed QA certificate, say) keeps working: qa_lens creates clients through it, and wraps it again if you set it later. Each request is recorded once.
-- **Route.** Every route on the navigator stack, nested navigators included, by `settings.name` or the screen's widget type. `Router` apps (go_router, auto_route, beamer) also get the current URL, with secrets in the query masked. An open dialog or sheet shows as `/home/ads/ad › Dialog`.
+- **Route.** Every route on the navigator stack, nested navigators included, by `settings.name` or the screen's widget type. `Router` apps (go_router, auto_route, beamer) also get the router's URL on a second line, with secrets in the query masked; it can name a lower screen, because go_router's `context.push` does not change it. An open dialog or sheet shows as `/home/ads/ad › Dialog`.
 - **Calls per screen.** Each call is tagged with the route current when it started. A screen popped and pushed again starts clean.
 - **Errors.** qa_lens chains `FlutterError.onError` and `PlatformDispatcher.onError` and always calls the previous handler, so Crashlytics, Sentry or your logger still see everything. A handler set later is wrapped on the next frame.
 - **Storage.** JSON and PNG files in the app's support folder under `qa_lens/`. In memory on the web.

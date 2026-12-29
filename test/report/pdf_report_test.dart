@@ -647,6 +647,25 @@ void main() {
     expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
   });
 
+  test('the contents and the capture name the screen on top, then the router URL', () async {
+    const path = '/bottom-navigation/storeMenu/orderListPage/orderDetails';
+    final text = await textOf(english(), [
+      ReportEntry(
+        Capture(
+          id: 'deep',
+          createdAt: DateTime(2026, 12, 4),
+          route: const RouteInfo(path: path, location: '/storeMenu'),
+          environment: env,
+        ),
+      ),
+    ]);
+
+    // Long paths wrap, so the pieces are joined again.
+    final joined = text.replaceAll(' ', '');
+    expect(path.allMatches(joined), hasLength(2), reason: 'contents row and capture heading');
+    expect(joined, contains('$path/storeMenu'), reason: 'the URL is under the path');
+  });
+
   group('long content never stops the PDF', () {
     final longJson = jsonEncode({
       'items': [for (var i = 0; i < 40; i++) 'x' * 300],

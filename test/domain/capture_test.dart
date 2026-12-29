@@ -54,7 +54,8 @@ void main() {
     final restored = Capture.fromJson((jsonDecode(jsonEncode(original.toJson())) as Map).cast<String, Object?>());
 
     expect(restored.toJson(), original.toJson());
-    expect(restored.route.display, '/ads/7?tab=info');
+    expect(restored.route.display, '/login/home/ads/ad');
+    expect(restored.route.location, '/ads/7?tab=info');
     expect(restored.note, 'الزر لا يعمل');
     expect(restored.responsible, ['Backend', 'FrontEnd']);
     expect(restored.blocker, isTrue);
@@ -100,10 +101,6 @@ void main() {
   test('a call with no duration and no error is pending', () {
     expect(sample().calls[1].pending, isTrue);
     expect(sample().calls[0].pending, isFalse);
-  });
-
-  test('route display falls back to the stack path without a router', () {
-    expect(const RouteInfo(path: '/login/home').display, '/login/home');
   });
 
   test('a new capture is not a blocker unless set', () {

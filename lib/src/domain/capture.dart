@@ -61,11 +61,13 @@ class RouteInfo {
   final String path;
 
   /// The router's current URL (go_router, auto_route, `MaterialApp.router`),
-  /// query included. Null for apps that only use `Navigator`.
+  /// query included. Null for apps that only use `Navigator`. It can name a
+  /// lower screen: go_router's `push` and a plain `Navigator.push` leave the
+  /// URL as it was.
   final String? location;
 
-  /// What a person should read first: the real URL when there is one.
-  String get display => location ?? path;
+  /// What a person should read first: always the screen on top.
+  String get display => path;
 
   static const unknown = RouteInfo(path: '/');
 
