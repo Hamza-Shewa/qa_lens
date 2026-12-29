@@ -190,8 +190,8 @@ class HtmlReport {
       ..write(env.redacted ? '' : _chip('c-4', s.secretsVisible, icon: 'visibility'))
       ..write('<time datetime="${c.createdAt.toIso8601String()}">${_e(s.dateTime(c.createdAt))}</time></div>')
       ..write('<code class="route" dir="ltr">${_e(c.route.display)}</code>');
-    if (c.route.location != null && c.route.location != c.route.path) {
-      out.write('<p class="muted mono" dir="ltr">${_e(c.route.path)}</p>');
+    if (c.route.location case final url? when url != c.route.path) {
+      out.write('<p class="muted mono" dir="ltr">${_e(url)}</p>');
     }
     out.write('<div class="cap-body">');
     if (shot != null) {

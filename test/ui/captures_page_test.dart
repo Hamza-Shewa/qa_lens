@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,12 +69,13 @@ CaptureDraft draft(
   String id, {
   required DateTime at,
   String path = '/home',
+  String? location,
   List<CapturedCall> calls = const [],
   bool redacted = true,
 }) => CaptureDraft(
   id: id,
   createdAt: at,
-  route: RouteInfo(path: path),
+  route: RouteInfo(path: path, location: location),
   environment: CaptureEnvironment(buildMode: 'debug', layoutChecks: true, networkCapture: true, redacted: redacted),
   calls: calls,
 );
@@ -608,6 +610,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('line 29'), findsOneWidget);
   });
+
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets('a deep route shows its last screen on a phone, then the URL in the details ($locale)', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      const path = '/bottom-navigation/storeMenu/orderListPage/orderDetails';
+      await pumpPage(tester, locale: locale);
+      await tester.runAsync(() => controller.save(draft('deep', at: t0, path: path, location: '/storeMenu')));
+      await tester.pumpAndSettle();
+
+      // Cut to one line, the end of the path is lost: the screen itself.
+      final route = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(path), matching: find.byType(RichText)),
+      );
+      expect(route.didExceedMaxLines, isFalse);
+      expect(route.size.height, greaterThan(20), reason: 'wrapped, not one line');
+      expect(find.text('/storeMenu'), findsNothing);
+
+      await tester.tap(find.text(path));
+      await tester.pumpAndSettle();
+      expect(find.text(path), findsOneWidget);
+      expect(find.text('/storeMenu'), findsOneWidget);
+    });
+  }
 
   testWidgets('redaction off: "Secrets visible" on the list and marked lines in the request', (tester) async {
     await pumpPage(tester, redact: false);
