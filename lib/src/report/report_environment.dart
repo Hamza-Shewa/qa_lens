@@ -26,12 +26,22 @@ Future<ReportInfo> collectReportInfo({
   try {
     package = await PackageInfo.fromPlatform();
   } on Object catch (error, stack) {
-    TidyLog.w('Could not read the app version for the report', tag: 'qa_lens', error: error, stackTrace: stack);
+    TidyLog.w(
+      'Could not read the app version for the report',
+      tag: 'qa_lens',
+      error: error,
+      stackTrace: stack,
+    );
   }
   try {
     device = deviceName(await DeviceInfoPlugin().deviceInfo);
   } on Object catch (error, stack) {
-    TidyLog.w('Could not read the device for the report', tag: 'qa_lens', error: error, stackTrace: stack);
+    TidyLog.w(
+      'Could not read the device for the report',
+      tag: 'qa_lens',
+      error: error,
+      stackTrace: stack,
+    );
   }
   return reportInfo(
     appName: package?.appName,
@@ -59,16 +69,23 @@ ReportInfo reportInfo({
   final build = text(buildNumber);
   return ReportInfo(
     appName: text(appName) ?? 'App',
-    version: v == null ? '—' : (build == null || build == v ? v : '$v ($build)'),
+    version: v == null
+        ? '—'
+        : (build == null || build == v ? v : '$v ($build)'),
     buildMode: CaptureEnvironment.current().buildMode,
-    platform: [device.os, device.model].whereType<String>().join(' · ').ifEmpty('—'),
+    platform: [
+      device.os,
+      device.model,
+    ].whereType<String>().join(' · ').ifEmpty('—'),
     deviceModel: device.model,
     osVersion: device.os,
     generatedAt: generatedAt,
     qaLensVersion: qaLensVersion,
     // Captures keep whether they were masked: the cover may only say "on"
     // when every one of them was.
-    redacted: captures.every((c) => c.environment.redacted) && (captures.isNotEmpty || config.redact),
+    redacted:
+        captures.every((c) => c.environment.redacted) &&
+        (captures.isNotEmpty || config.redact),
     duplicateWindow: config.duplicateWindow,
   );
 }
@@ -76,10 +93,22 @@ ReportInfo reportInfo({
 /// The OS and the model, without names a person gave the device.
 @visibleForTesting
 DeviceName deviceName(BaseDeviceInfo info) => switch (info) {
-  AndroidDeviceInfo i => (os: 'Android ${i.version.release}', model: _model(i.manufacturer, i.model)),
-  IosDeviceInfo i => (os: '${i.systemName} ${i.systemVersion}', model: i.modelName.isEmpty ? i.model : i.modelName),
-  MacOsDeviceInfo i => (os: 'macOS ${i.osRelease}', model: i.modelName.isEmpty ? i.model : i.modelName),
-  WindowsDeviceInfo i => (os: '${i.productName} ${i.displayVersion}'.trim(), model: null),
+  AndroidDeviceInfo i => (
+    os: 'Android ${i.version.release}',
+    model: _model(i.manufacturer, i.model),
+  ),
+  IosDeviceInfo i => (
+    os: '${i.systemName} ${i.systemVersion}',
+    model: i.modelName.isEmpty ? i.model : i.modelName,
+  ),
+  MacOsDeviceInfo i => (
+    os: 'macOS ${i.osRelease}',
+    model: i.modelName.isEmpty ? i.model : i.modelName,
+  ),
+  WindowsDeviceInfo i => (
+    os: '${i.productName} ${i.displayVersion}'.trim(),
+    model: null,
+  ),
   LinuxDeviceInfo i => (os: i.prettyName, model: null),
   WebBrowserInfo i => (os: i.platform, model: i.browserName.name),
   _ => (os: null, model: null),
