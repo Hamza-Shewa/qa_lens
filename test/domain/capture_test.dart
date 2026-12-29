@@ -6,7 +6,10 @@ import 'package:qa_lens/src/domain/capture.dart';
 Capture sample() => Capture(
   id: 'c1',
   createdAt: DateTime.utc(2026, 12, 4, 10, 30),
-  route: const RouteInfo(path: '/login/home/ads/ad', location: '/ads/7?tab=info'),
+  route: const RouteInfo(
+    path: '/login/home/ads/ad',
+    location: '/ads/7?tab=info',
+  ),
   environment: const CaptureEnvironment(
     buildMode: 'debug',
     layoutChecks: true,
@@ -33,7 +36,12 @@ Capture sample() => Capture(
       responseBody: 'boom',
       responseBodyTruncated: true,
     ),
-    CapturedCall(id: 2, method: 'GET', uri: Uri.parse('https://qa.example.com/me'), startedAt: DateTime.utc(2026)),
+    CapturedCall(
+      id: 2,
+      method: 'GET',
+      uri: Uri.parse('https://qa.example.com/me'),
+      startedAt: DateTime.utc(2026),
+    ),
   ],
   layoutIssues: [
     LayoutIssue(
@@ -45,13 +53,23 @@ Capture sample() => Capture(
       firstSeen: DateTime.utc(2026, 12, 4, 10, 29, 30),
     ),
   ],
-  errors: [CapturedError(message: 'Bad state: no ad', stack: '#0 main', time: DateTime.utc(2026), count: 4)],
+  errors: [
+    CapturedError(
+      message: 'Bad state: no ad',
+      stack: '#0 main',
+      time: DateTime.utc(2026),
+      count: 4,
+    ),
+  ],
 );
 
 void main() {
   test('a capture survives a JSON round trip unchanged', () {
     final original = sample();
-    final restored = Capture.fromJson((jsonDecode(jsonEncode(original.toJson())) as Map).cast<String, Object?>());
+    final restored = Capture.fromJson(
+      (jsonDecode(jsonEncode(original.toJson())) as Map)
+          .cast<String, Object?>(),
+    );
 
     expect(restored.toJson(), original.toJson());
     expect(restored.route.display, '/login/home/ads/ad');
@@ -73,22 +91,38 @@ void main() {
   });
 
   test('a capture saved by 0.5.0, which kept one responsible department, still loads', () {
-    expect(Capture.fromJson(sample().toJson()..['responsible'] = 'Backend').responsible, ['Backend']);
-    expect(Capture.fromJson(sample().toJson()..['responsible'] = null).responsible, isEmpty);
+    expect(
+      Capture.fromJson(sample().toJson()..['responsible'] = 'Backend')
+          .responsible,
+      ['Backend'],
+    );
+    expect(
+      Capture.fromJson(sample().toJson()..['responsible'] = null).responsible,
+      isEmpty,
+    );
   });
 
   test('a review trims the responsible departments, and leaves out blank and repeated ones', () {
     Capture reviewed(List<String> responsible) =>
         sample().reviewed(note: 'n', responsible: responsible, blocker: false);
 
-    expect(reviewed([' Core Banking ', '  ', 'QA', 'core banking']).responsible, ['Core Banking', 'QA']);
+    expect(
+      reviewed([' Core Banking ', '  ', 'QA', 'core banking']).responsible,
+      ['Core Banking', 'QA'],
+    );
     expect(reviewed(['  ']).responsible, isEmpty);
     expect(reviewed([]).responsible, isEmpty);
   });
 
   test('changing the cause of a call or the note keeps the responsible departments', () {
-    expect(sample().withCallCause(1, QaIssueOrigin.app).responsible, ['Backend', 'FrontEnd']);
-    expect(sample().copyWith(note: 'other').responsible, ['Backend', 'FrontEnd']);
+    expect(sample().withCallCause(1, QaIssueOrigin.app).responsible, [
+      'Backend',
+      'FrontEnd',
+    ]);
+    expect(sample().copyWith(note: 'other').responsible, [
+      'Backend',
+      'FrontEnd',
+    ]);
   });
 
   test('a call with a 4xx/5xx status or an error counts as failed', () {
@@ -114,7 +148,8 @@ void main() {
   });
 
   test('an unknown layout issue kind reads back as other', () {
-    final json = sample().layoutIssues.single.toJson()..['kind'] = 'somethingNew';
+    final json = sample().layoutIssues.single.toJson()
+      ..['kind'] = 'somethingNew';
     expect(LayoutIssue.fromJson(json).kind, LayoutIssueKind.other);
   });
 }

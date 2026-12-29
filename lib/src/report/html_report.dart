@@ -27,8 +27,11 @@ typedef ScreenshotEncoder = Future<EncodedImage?> Function(Uint8List png);
 /// them whole would add about 1.9 MB, and a subset without their shaping
 /// tables would break Arabic.
 class HtmlReport {
-  HtmlReport({required this.strings, ScreenshotEncoder? encode, this.clampLines = 20})
-    : _encode = encode ?? jpegScreenshot;
+  HtmlReport({
+    required this.strings,
+    ScreenshotEncoder? encode,
+    this.clampLines = 20,
+  }) : _encode = encode ?? jpegScreenshot;
 
   final QaStrings strings;
   final ScreenshotEncoder _encode;
@@ -38,27 +41,41 @@ class HtmlReport {
 
   bool get _rtl => strings.direction == ui.TextDirection.rtl;
 
-  Future<Uint8List> build(ReportInfo info, Iterable<ReportEntry> entries) async =>
-      utf8.encode(await html(info, entries));
+  Future<Uint8List> build(
+    ReportInfo info,
+    Iterable<ReportEntry> entries,
+  ) async => utf8.encode(await html(info, entries));
 
   Future<String> html(ReportInfo info, Iterable<ReportEntry> entries) async {
     final ordered = reportOrder(entries);
     final shots = <EncodedImage?>[
-      for (final e in ordered) e.image ?? (e.screenshotPng == null ? null : await _encode(e.screenshotPng!)),
+      for (final e in ordered)
+        e.image ??
+            (e.screenshotPng == null ? null : await _encode(e.screenshotPng!)),
     ];
     final stats = ReportStats.of(ordered.map((e) => e.capture));
     final s = strings;
     final out = StringBuffer()
-      ..write('<!DOCTYPE html>\n<html lang="${_rtl ? 'ar' : 'en'}" dir="${_rtl ? 'rtl' : 'ltr'}">\n<head>\n')
+      ..write(
+        '<!DOCTYPE html>\n<html lang="${_rtl ? 'ar' : 'en'}" dir="${_rtl ? 'rtl' : 'ltr'}">\n<head>\n',
+      )
       ..write('<meta charset="utf-8">\n')
-      ..write('<meta name="viewport" content="width=device-width, initial-scale=1">\n')
+      ..write(
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+      )
       ..write('<meta name="color-scheme" content="light dark">\n')
-      ..write('<meta name="generator" content="qa_lens ${_e(info.qaLensVersion)}">\n')
-      ..write('<title>${_e('${s.qaReport} · ${info.appName} ${info.version} · ${_date(info.generatedAt)}')}</title>\n')
+      ..write(
+        '<meta name="generator" content="qa_lens ${_e(info.qaLensVersion)}">\n',
+      )
+      ..write(
+        '<title>${_e('${s.qaReport} · ${info.appName} ${info.version} · ${_date(info.generatedAt)}')}</title>\n',
+      )
       ..write('<style>\n$htmlCss</style>\n</head>\n<body>\n')
       ..write(htmlSprite)
       ..write('<a class="skip" href="#contents">${_e(s.skipToContents)}</a>\n')
-      ..write('<div id="live" class="sr" role="status" aria-live="polite"></div>\n');
+      ..write(
+        '<div id="live" class="sr" role="status" aria-live="polite"></div>\n',
+      );
     _header(out, info, stats);
     _toolbar(out, stats, ordered.length);
     out.write('<main class="wrap">\n');
@@ -72,7 +89,9 @@ class HtmlReport {
         '<dialog id="shotDlg" aria-label="${_e(s.screenshot)}"><button type="button" class="btn" id="closeDlg">'
         '${_icon('close')}${_e(s.close)}</button><img alt=""></dialog>\n',
       )
-      ..write('<script type="application/json" id="i18n">${_json(_i18n())}</script>\n')
+      ..write(
+        '<script type="application/json" id="i18n">${_json(_i18n())}</script>\n',
+      )
       ..write('<script>\n$htmlScript</script>\n</body>\n</html>\n');
     return out.toString();
   }
@@ -103,10 +122,14 @@ class HtmlReport {
       ..write('<h1>${_e(s.qaReport)}</h1>\n')
       ..write('<p class="sub">${_e(info.appName)}</p>\n')
       ..write('<dl class="meta">')
-      ..writeAll([for (final (k, v) in meta) '<div><dt>${_e(k)}</dt><dd>$v</dd></div>'])
+      ..writeAll([
+        for (final (k, v) in meta) '<div><dt>${_e(k)}</dt><dd>$v</dd></div>',
+      ])
       ..write('</dl>\n<ul class="stats">')
       ..write(tile(stats.captures, s.captures, '--text'))
-      ..write(tile(stats.blockers, s.blockersTitle, '--blocker-text', blocker: true))
+      ..write(
+        tile(stats.blockers, s.blockersTitle, '--blocker-text', blocker: true),
+      )
       ..write(tile(stats.failedCalls, s.failedCallsTitle, '--s5'))
       ..write(tile(stats.layoutIssues, s.layoutIssues, '--s4'))
       ..write(tile(stats.errors, s.errors, '--s5'))
@@ -116,7 +139,8 @@ class HtmlReport {
 
   /// The name isolated in its own direction, so an Arabic name keeps its
   /// place before the department in an English report.
-  String _party(ReportParty party) => '<bdi>${_e(party.name)}</bdi> · <bdi>${_e(party.department)}</bdi>';
+  String _party(ReportParty party) =>
+      '<bdi>${_e(party.name)}</bdi> · <bdi>${_e(party.department)}</bdi>';
 
   void _toolbar(StringBuffer out, ReportStats stats, int total) {
     final s = strings;
@@ -124,12 +148,18 @@ class HtmlReport {
         '<button type="button" class="btn" data-filter="$key" aria-pressed="false">${_icon(icon)}${_e(label)} '
         '<span class="n">$n</span></button>';
     out
-      ..write('<nav class="toolbar" aria-label="${_e(s.filters)}"><div class="wrap">\n')
+      ..write(
+        '<nav class="toolbar" aria-label="${_e(s.filters)}"><div class="wrap">\n',
+      )
       ..write('<span class="label">${_e(s.filters)}</span>')
       ..write(filter('blockers', 'flag', s.blockersOnly, stats.blockers))
       ..write(filter('failed', 'error', s.failedOnly, stats.failedCalls))
-      ..write(filter('dups', 'repeat', s.duplicatesOnly, stats.possibleDuplicates))
-      ..write('\n<span id="count">${_e(s.showing(total, total))}</span>\n<span class="spacer"></span>\n')
+      ..write(
+        filter('dups', 'repeat', s.duplicatesOnly, stats.possibleDuplicates),
+      )
+      ..write(
+        '\n<span id="count">${_e(s.showing(total, total))}</span>\n<span class="spacer"></span>\n',
+      )
       ..write(
         '<button type="button" class="btn ghost" id="expandAll">${_icon('unfold')}'
         '<span class="lbl">${_e(s.expandAll)}</span></button>\n',
@@ -138,9 +168,15 @@ class HtmlReport {
         '<button type="button" class="btn ghost" id="print">${_icon('print')}'
         '<span class="lbl">${_e(s.print)}</span></button>\n',
       )
-      ..write('<label id="themeWrap"><span class="label">${_e(s.theme)}</span>\n<select id="theme">')
-      ..write('<option value="auto">${_e(s.themeAuto)}</option><option value="light">${_e(s.themeLight)}</option>\n')
-      ..write('<option value="dark">${_e(s.themeDark)}</option></select></label>\n')
+      ..write(
+        '<label id="themeWrap"><span class="label">${_e(s.theme)}</span>\n<select id="theme">',
+      )
+      ..write(
+        '<option value="auto">${_e(s.themeAuto)}</option><option value="light">${_e(s.themeLight)}</option>\n',
+      )
+      ..write(
+        '<option value="dark">${_e(s.themeDark)}</option></select></label>\n',
+      )
       ..write('</div></nav>\n');
   }
 
@@ -149,46 +185,75 @@ class HtmlReport {
     out
       ..write('<h2 id="contents" tabindex="-1">${_e(s.contentsTitle)}</h2>')
       ..write('<table class="toc"><thead><tr><th>#</th><th>${_e(s.route)}</th>')
-      ..write('<th class="t-time">${_e(s.timeColumn)}</th><th>${_e(s.flags)}</th></tr></thead><tbody>');
+      ..write(
+        '<th class="t-time">${_e(s.timeColumn)}</th><th>${_e(s.flags)}</th></tr></thead><tbody>',
+      );
     for (var i = 0; i < entries.length; i++) {
       final c = entries[i].capture;
       out
         ..write('<tr data-for="c${i + 1}"><td>${i + 1}</td>')
-        ..write('<td><a href="#c${i + 1}" dir="ltr">${_e(c.route.display)}</a></td>')
+        ..write(
+          '<td><a href="#c${i + 1}" dir="ltr">${_e(c.route.display)}</a></td>',
+        )
         ..write('<td class="t-time mono">${_e(s.time(c.createdAt))}</td>')
         ..write('<td><div class="flags">${_flags(c)}</div></td></tr>');
     }
-    out.write('</tbody></table>\n<p id="nothing" hidden>${_e(s.noMatches)}</p>\n');
+    out.write(
+      '</tbody></table>\n<p id="nothing" hidden>${_e(s.noMatches)}</p>\n',
+    );
   }
 
   /// Each in its own direction, as in [_party].
-  String _responsible(Capture c) =>
-      strings.responsibleNames(c.responsible).map((name) => '<bdi>${_e(name)}</bdi>').join(' · ');
+  String _responsible(Capture c) => strings
+      .responsibleNames(c.responsible)
+      .map((name) => '<bdi>${_e(name)}</bdi>')
+      .join(' · ');
 
   String _flags(Capture c) {
     final s = strings;
-    final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
+    final overflows = c.layoutIssues
+        .where((i) => i.kind == LayoutIssueKind.overflow)
+        .length;
     return [
       if (c.blocker) _chip('c-blk', s.blocker, icon: 'flag'),
       '<span class="chip who">${_e(s.responsible)}: ${_responsible(c)}</span>',
       if (c.failedCalls > 0) _chip('c-5', s.failed(c.failedCalls)),
-      if (c.possibleDuplicates > 0) _chip('c-4', s.possibleDuplicates(c.possibleDuplicates), icon: 'repeat'),
+      if (c.possibleDuplicates > 0)
+        _chip(
+          'c-4',
+          s.possibleDuplicates(c.possibleDuplicates),
+          icon: 'repeat',
+        ),
       if (overflows > 0) _chip('c-4', s.overflows(overflows)),
     ].join();
   }
 
   // -------------------------------------------------------------- capture
 
-  void _capture(StringBuffer out, Capture c, EncodedImage? shot, int index, int total) {
+  void _capture(
+    StringBuffer out,
+    Capture c,
+    EncodedImage? shot,
+    int index,
+    int total,
+  ) {
     final s = strings;
     final id = 'c${index + 1}';
     final env = c.environment;
     out
-      ..write('<section class="capture" id="$id" data-blocker="${c.blocker ? 1 : 0}" aria-labelledby="$id-h">')
-      ..write('<div class="cap-head"><h3 id="$id-h">${_e(s.captureOf(index + 1, total))}</h3>')
+      ..write(
+        '<section class="capture" id="$id" data-blocker="${c.blocker ? 1 : 0}" aria-labelledby="$id-h">',
+      )
+      ..write(
+        '<div class="cap-head"><h3 id="$id-h">${_e(s.captureOf(index + 1, total))}</h3>',
+      )
       ..write(c.blocker ? _chip('c-blk', s.blocker, icon: 'flag') : '')
-      ..write(env.redacted ? '' : _chip('c-4', s.secretsVisible, icon: 'visibility'))
-      ..write('<time datetime="${c.createdAt.toIso8601String()}">${_e(s.dateTime(c.createdAt))}</time></div>')
+      ..write(
+        env.redacted ? '' : _chip('c-4', s.secretsVisible, icon: 'visibility'),
+      )
+      ..write(
+        '<time datetime="${c.createdAt.toIso8601String()}">${_e(s.dateTime(c.createdAt))}</time></div>',
+      )
       ..write('<code class="route" dir="ltr">${_e(c.route.display)}</code>');
     if (c.route.location case final url? when url != c.route.path) {
       out.write('<p class="muted mono" dir="ltr">${_e(url)}</p>');
@@ -207,13 +272,17 @@ class HtmlReport {
     _calls(out, c, id);
     _issues(out, c);
     _errors(out, c);
-    out.write('<a class="backtop" href="#contents">${_icon('up', sm: true)}${_e(s.backToContents)}</a></section>\n');
+    out.write(
+      '<a class="backtop" href="#contents">${_icon('up', sm: true)}${_e(s.backToContents)}</a></section>\n',
+    );
   }
 
   void _facts(StringBuffer out, Capture c) {
     final s = strings;
     final env = c.environment;
-    final overflows = c.layoutIssues.where((i) => i.kind == LayoutIssueKind.overflow).length;
+    final overflows = c.layoutIssues
+        .where((i) => i.kind == LayoutIssueKind.overflow)
+        .length;
     final otherIssues = c.layoutIssues.length - overflows;
     final summary = <String>[
       if (!env.networkCapture)
@@ -225,12 +294,26 @@ class HtmlReport {
           [
             '<span>${_e(s.httpCalls(c.calls.length))}</span>',
             if (c.failedCalls > 0) _chip('c-5', s.failed(c.failedCalls)),
-            if (c.possibleDuplicates > 0) _chip('c-4', s.possibleDuplicates(c.possibleDuplicates), icon: 'repeat'),
+            if (c.possibleDuplicates > 0)
+              _chip(
+                'c-4',
+                s.possibleDuplicates(c.possibleDuplicates),
+                icon: 'repeat',
+              ),
           ].join(' '),
         ),
-      if (overflows > 0) _summaryLine('warning', 'i-4', '<span>${_e(s.layoutOverflows(overflows))}</span>'),
+      if (overflows > 0)
+        _summaryLine(
+          'warning',
+          'i-4',
+          '<span>${_e(s.layoutOverflows(overflows))}</span>',
+        ),
       if (otherIssues > 0)
-        _summaryLine('warning', 'i-4', '<span>${_e(s.countTitle(s.layoutIssues, otherIssues))}</span>'),
+        _summaryLine(
+          'warning',
+          'i-4',
+          '<span>${_e(s.countTitle(s.layoutIssues, otherIssues))}</span>',
+        ),
       if (c.errors.isNotEmpty)
         _summaryLine(
           'error',
@@ -246,10 +329,16 @@ class HtmlReport {
     final note = c.note;
     out
       ..write('<dl class="facts"><dt>${_e(s.note)}</dt>')
-      ..write(note == null ? '<dd class="muted">${_e(s.noNote)}</dd>' : '<dd dir="auto">${_lines(note)}</dd>')
+      ..write(
+        note == null
+            ? '<dd class="muted">${_e(s.noNote)}</dd>'
+            : '<dd dir="auto">${_lines(note)}</dd>',
+      )
       ..write('<dt>${_e(s.responsible)}</dt><dd>${_responsible(c)}</dd>')
       ..write('<dt>${_e(s.summary)}</dt><dd><ul>${summary.join()}</ul></dd>')
-      ..write(device.isEmpty ? '' : '<dt>${_e(s.device)}</dt><dd>${_e(device)}</dd>')
+      ..write(
+        device.isEmpty ? '' : '<dt>${_e(s.device)}</dt><dd>${_e(device)}</dd>',
+      )
       ..write('</dl>');
   }
 
@@ -258,7 +347,9 @@ class HtmlReport {
 
   void _calls(StringBuffer out, Capture c, String id) {
     final s = strings;
-    out.write('<h4>${_icon('swap')}${_e(s.httpCallsTitle)} · ${c.calls.length}</h4>');
+    out.write(
+      '<h4>${_icon('swap')}${_e(s.httpCallsTitle)} · ${c.calls.length}</h4>',
+    );
     if (!c.environment.networkCapture) {
       out.write('<p class="none">${_e(s.networkCaptureUnavailable)}</p>');
       return;
@@ -267,18 +358,33 @@ class HtmlReport {
       out.write('<p class="none">${_e(s.noCalls)}</p>');
     } else {
       out
-        ..write('<ul class="calls" role="list"><li class="calls-head" aria-hidden="true">')
-        ..write('<span>${_e(s.status)}</span><span>${_e(s.method)}</span><span>${_e(s.url)}</span>')
-        ..write('<span>${_e(s.flags)}</span><span class="d">${_e(s.duration)}</span><span></span></li>');
+        ..write(
+          '<ul class="calls" role="list"><li class="calls-head" aria-hidden="true">',
+        )
+        ..write(
+          '<span>${_e(s.status)}</span><span>${_e(s.method)}</span><span>${_e(s.url)}</span>',
+        )
+        ..write(
+          '<span>${_e(s.flags)}</span><span class="d">${_e(s.duration)}</span><span></span></li>',
+        );
       for (var i = 0; i < c.calls.length; i++) {
         _call(out, c.calls[i], i == 0 ? null : c.calls[i - 1], '$id-r${i + 1}');
       }
       out.write('</ul>');
     }
-    if (c.hiddenImageCalls > 0) out.write('<p class="none">${_e(s.imageRequests(c.hiddenImageCalls))}</p>');
+    if (c.hiddenImageCalls > 0) {
+      out.write(
+        '<p class="none">${_e(s.imageRequests(c.hiddenImageCalls))}</p>',
+      );
+    }
   }
 
-  void _call(StringBuffer out, CapturedCall call, CapturedCall? previous, String id) {
+  void _call(
+    StringBuffer out,
+    CapturedCall call,
+    CapturedCall? previous,
+    String id,
+  ) {
     final s = strings;
     final code = call.statusCode;
     final toneCode = call.toneStatus ?? 200;
@@ -305,7 +411,8 @@ class HtmlReport {
     // `cause`, not `issue`: that class styles the layout issue boxes.
     final issueChip = switch (call.issue) {
       null => '',
-      QaIssueOrigin.unknown => '<span class="chip cause unknown">${_e(s.causeLabel(call))}</span>',
+      QaIssueOrigin.unknown =>
+        '<span class="chip cause unknown">${_e(s.causeLabel(call))}</span>',
       _ => '<span class="chip c-5 cause">${_e(s.causeLabel(call))}</span>',
     };
     // One chip per response rule: its name, or `type = 3`, and what it means.
@@ -314,26 +421,49 @@ class HtmlReport {
         '<span class="chip c-${ruleTone(v.outcome)}"><bdi dir="ltr">${_e(v.label)}</bdi>'
             ' · ${_e(s.outcomeWord(v.outcome))}</span>',
     ].join();
-    final statusChip = '<span class="chip${tone.isEmpty ? '' : ' c-$tone'}">${_e(status)}</span>';
-    final duration = call.duration == null ? '—' : s.durationText(call.duration!);
+    final statusChip =
+        '<span class="chip${tone.isEmpty ? '' : ' c-$tone'}">${_e(status)}</span>';
+    final duration = call.duration == null
+        ? '—'
+        : s.durationText(call.duration!);
     final url = call.uri.toString();
-    final path = call.uri.hasQuery ? '${call.uri.path}?${call.uri.query}' : call.uri.path;
+    final path = call.uri.hasQuery
+        ? '${call.uri.path}?${call.uri.query}'
+        : call.uri.path;
     final dupChip = call.possibleDuplicate
-        ? _chip('c-4', s.possibleDuplicateRun(call.duplicateRun), icon: 'repeat')
+        ? _chip(
+            'c-4',
+            s.possibleDuplicateRun(call.duplicateRun),
+            icon: 'repeat',
+          )
         : '';
     out
-      ..write('<li class="call${call.failed ? ' failed' : ''}${call.possibleDuplicate ? ' dup' : ''}">')
-      ..write('<button type="button" class="call-row" aria-expanded="false" aria-controls="$id-d">')
-      ..write('<span class="st">$statusChip</span><span class="m">${_e(call.method)}</span>')
-      ..write('<span class="u" dir="ltr" title="${_e(url)}">${_e(path.isEmpty ? '/' : path)}</span>')
+      ..write(
+        '<li class="call${call.failed ? ' failed' : ''}${call.possibleDuplicate ? ' dup' : ''}">',
+      )
+      ..write(
+        '<button type="button" class="call-row" aria-expanded="false" aria-controls="$id-d">',
+      )
+      ..write(
+        '<span class="st">$statusChip</span><span class="m">${_e(call.method)}</span>',
+      )
+      ..write(
+        '<span class="u" dir="ltr" title="${_e(url)}">${_e(path.isEmpty ? '/' : path)}</span>',
+      )
       ..write(
         '<span class="fl">$issueChip$verdictChips$dupChip</span><span class="d"><bdi dir="ltr">${_e(duration)}</bdi></span>',
       )
-      ..write('<svg class="ic chev" aria-hidden="true" focusable="false"><use href="#i-expand"/></svg>')
+      ..write(
+        '<svg class="ic chev" aria-hidden="true" focusable="false"><use href="#i-expand"/></svg>',
+      )
       ..write('<span class="sr">${_e(s.showFullRequest)}</span></button>')
       // Detail
-      ..write('<div class="call-detail" id="$id-d" hidden><div class="full-url">')
-      ..write('<code id="$id-url" dir="ltr">${_e('${call.method} $url')}</code>')
+      ..write(
+        '<div class="call-detail" id="$id-d" hidden><div class="full-url">',
+      )
+      ..write(
+        '<code id="$id-url" dir="ltr">${_e('${call.method} $url')}</code>',
+      )
       ..write(_copyButton('$id-url', s.url))
       ..write('</div><dl class="timing">')
       ..write(
@@ -342,7 +472,9 @@ class HtmlReport {
       ..write(
         '<div><dt>${_e(s.started)}</dt><dd class="mono"><bdi dir="ltr">${_e(s.preciseTime(call.startedAt))}</bdi></dd></div>',
       )
-      ..write('<div><dt>${_e(s.duration)}</dt><dd class="mono"><bdi dir="ltr">${_e(duration)}</bdi></dd></div>')
+      ..write(
+        '<div><dt>${_e(s.duration)}</dt><dd class="mono"><bdi dir="ltr">${_e(duration)}</bdi></dd></div>',
+      )
       ..write('</dl>');
     for (final v in call.verdicts) {
       final message = v.message;
@@ -360,7 +492,14 @@ class HtmlReport {
     final query = queryParametersAllSafely(call.uri);
     out
       ..write('<div class="cols"><div><h5>${_e(s.request)}</h5>')
-      ..write(_block('$id-rh', s.requestHeadersTitle, _headers(call.requestHeaders), count: call.requestHeaders.length))
+      ..write(
+        _block(
+          '$id-rh',
+          s.requestHeadersTitle,
+          _headers(call.requestHeaders),
+          count: call.requestHeaders.length,
+        ),
+      )
       ..write(
         query.isEmpty
             ? ''
@@ -374,19 +513,36 @@ class HtmlReport {
                 count: query.values.fold<int>(0, (n, v) => n + v.length),
               ),
       )
-      ..write(_block('$id-rb', s.requestBody, _body(call.requestBody, call.requestBodyTruncated)))
+      ..write(
+        _block(
+          '$id-rb',
+          s.requestBody,
+          _body(call.requestBody, call.requestBodyTruncated),
+        ),
+      )
       ..write('</div><div><h5>${_e(s.response)}</h5>')
       ..write(
-        _block('$id-sh', s.responseHeadersTitle, _headers(call.responseHeaders), count: call.responseHeaders.length),
+        _block(
+          '$id-sh',
+          s.responseHeadersTitle,
+          _headers(call.responseHeaders),
+          count: call.responseHeaders.length,
+        ),
       )
       ..write(
         call.error != null
             ? _block('$id-err', s.networkError, call.error)
-            : _block('$id-sb', s.responseBody, _body(call.responseBody, call.responseBodyTruncated)),
+            : _block(
+                '$id-sb',
+                s.responseBody,
+                _body(call.responseBody, call.responseBodyTruncated),
+              ),
       )
       ..write('</div></div>');
     if (call.masked > 0) {
-      out.write('<p class="masked">${_icon('lock', sm: true)}${_e(s.maskedValues(call.masked))}</p>');
+      out.write(
+        '<p class="masked">${_icon('lock', sm: true)}${_e(s.maskedValues(call.masked))}</p>',
+      );
     }
     out.write('</div></li>');
   }
@@ -426,23 +582,38 @@ class HtmlReport {
 
   void _issues(StringBuffer out, Capture c) {
     final s = strings;
-    out.write('<h4>${_icon('warning', tone: 'i-4')}${_e(s.layoutIssues)} · ${c.layoutIssues.length}</h4>');
+    out.write(
+      '<h4>${_icon('warning', tone: 'i-4')}${_e(s.layoutIssues)} · ${c.layoutIssues.length}</h4>',
+    );
     if (c.layoutIssues.isEmpty) {
-      out.write('<p class="none">${_e(c.environment.layoutChecks ? s.noLayoutIssues : s.layoutChecksDebugOnly)}</p>');
+      out.write(
+        '<p class="none">${_e(c.environment.layoutChecks ? s.noLayoutIssues : s.layoutChecksDebugOnly)}</p>',
+      );
       return;
     }
     for (final issue in c.layoutIssues) {
-      final where = [issue.location, issue.widget].whereType<String>().join(' · ');
+      final where = [
+        issue.location,
+        issue.widget,
+      ].whereType<String>().join(' · ');
       out
-        ..write('<div class="issue"><p dir="ltr">${_e(issue.message)}${issue.count > 1 ? ' ×${issue.count}' : ''}</p>')
-        ..write(where.isEmpty ? '' : '<code class="loc" dir="ltr">${_e(where)}</code>')
+        ..write(
+          '<div class="issue"><p dir="ltr">${_e(issue.message)}${issue.count > 1 ? ' ×${issue.count}' : ''}</p>',
+        )
+        ..write(
+          where.isEmpty
+              ? ''
+              : '<code class="loc" dir="ltr">${_e(where)}</code>',
+        )
         ..write('</div>');
     }
   }
 
   void _errors(StringBuffer out, Capture c) {
     final s = strings;
-    out.write('<h4>${_icon('error', tone: 'i-5')}${_e(s.errors)} · ${c.errors.length}</h4>');
+    out.write(
+      '<h4>${_icon('error', tone: 'i-5')}${_e(s.errors)} · ${c.errors.length}</h4>',
+    );
     if (c.errors.isEmpty) {
       out.write('<p class="none">${_e(s.noErrors)}</p>');
       return;
@@ -450,10 +621,16 @@ class HtmlReport {
     for (final error in c.errors) {
       final stack = error.stack?.trim();
       out
-        ..write('<div class="err"><small>${_e('${s.uncaughtError} · ${s.timeWithSeconds(error.time)}')}')
+        ..write(
+          '<div class="err"><small>${_e('${s.uncaughtError} · ${s.timeWithSeconds(error.time)}')}',
+        )
         ..write(error.count > 1 ? ' ×${error.count}' : '')
         ..write('</small><p dir="ltr">${_lines(error.message)}</p>')
-        ..write(stack == null || stack.isEmpty ? '' : '<pre dir="ltr">${_e(stack)}</pre>')
+        ..write(
+          stack == null || stack.isEmpty
+              ? ''
+              : '<pre dir="ltr">${_e(stack)}</pre>',
+        )
         ..write('</div>');
     }
   }
@@ -471,7 +648,8 @@ class HtmlReport {
     'collapse_all': strings.collapseAll,
   };
 
-  String _date(DateTime t) => '${t.day} ${strings.months[t.month - 1]} ${t.year}';
+  String _date(DateTime t) =>
+      '${t.day} ${strings.months[t.month - 1]} ${t.year}';
 
   static String _chip(String tone, String label, {String? icon}) =>
       '<span class="chip $tone">${icon == null ? '' : _icon(icon)}${_e(label)}</span>';
@@ -485,12 +663,15 @@ class HtmlReport {
 
   /// JSON inside `<script>`: `<` is written as the JSON escape `\u003c`, so
   /// no text can close the tag, and the script still reads it as `<`.
-  static String _json(Object value) => jsonEncode(value).replaceAll('<', r'\u003c');
+  static String _json(Object value) =>
+      jsonEncode(value).replaceAll('<', r'\u003c');
 
   static String _e(String text) => _escape.convert(text);
 
   // Quotes too, for attributes; slashes stay readable in routes and URLs.
-  static const _escape = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
+  static const _escape = HtmlEscape(
+    HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true),
+  );
 }
 
 /// Scales the screenshot to 450 px wide and stores it as JPEG (quality 74),
@@ -501,11 +682,17 @@ Future<EncodedImage?> jpegScreenshot(Uint8List png) async {
   if (image == null) return null;
   final flat = image.hasAlpha
       ? img.compositeImage(
-          img.Image(width: image.width, height: image.height)..clear(img.ColorRgb8(255, 255, 255)),
+          img.Image(width: image.width, height: image.height)
+            ..clear(img.ColorRgb8(255, 255, 255)),
           image,
         )
       : image;
-  return (bytes: img.encodeJpg(flat, quality: 74), mime: 'image/jpeg', width: flat.width, height: flat.height);
+  return (
+    bytes: img.encodeJpg(flat, quality: 74),
+    mime: 'image/jpeg',
+    width: flat.width,
+    height: flat.height,
+  );
 }
 
 /// The width and height a PNG says it has, from its header.

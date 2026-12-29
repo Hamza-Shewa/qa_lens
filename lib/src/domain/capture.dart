@@ -73,11 +73,14 @@ class RouteInfo {
 
   Map<String, Object?> toJson() => {'path': path, 'location': location};
 
-  factory RouteInfo.fromJson(Map<String, Object?> json) =>
-      RouteInfo(path: json['path'] as String? ?? '/', location: json['location'] as String?);
+  factory RouteInfo.fromJson(Map<String, Object?> json) => RouteInfo(
+    path: json['path'] as String? ?? '/',
+    location: json['location'] as String?,
+  );
 
   @override
-  bool operator ==(Object other) => other is RouteInfo && other.path == path && other.location == location;
+  bool operator ==(Object other) =>
+      other is RouteInfo && other.path == path && other.location == location;
 
   @override
   int get hashCode => Object.hash(path, location);
@@ -89,7 +92,13 @@ class RouteInfo {
 /// What a `QaResponseRule` read in a response body.
 @immutable
 class CallVerdict {
-  const CallVerdict({required this.outcome, required this.reason, this.message, this.name, this.cause});
+  const CallVerdict({
+    required this.outcome,
+    required this.reason,
+    this.message,
+    this.name,
+    this.cause,
+  });
 
   final QaOutcome outcome;
 
@@ -225,13 +234,19 @@ class CapturedCall {
   /// A repeat of the call just before it: possibly sent twice by mistake.
   bool get possibleDuplicate => duplicateOf != null;
 
-  CapturedCall markedDuplicate({int? of, required int run}) => _copy(of, run, testerCause);
+  CapturedCall markedDuplicate({int? of, required int run}) =>
+      _copy(of, run, testerCause);
 
   /// This call with the cause the tester picked; null hands it back to the
   /// status and the rules.
-  CapturedCall withTesterCause(QaIssueOrigin? cause) => _copy(duplicateOf, duplicateRun, cause);
+  CapturedCall withTesterCause(QaIssueOrigin? cause) =>
+      _copy(duplicateOf, duplicateRun, cause);
 
-  CapturedCall _copy(int? duplicateOf, int duplicateRun, QaIssueOrigin? testerCause) => CapturedCall(
+  CapturedCall _copy(
+    int? duplicateOf,
+    int duplicateRun,
+    QaIssueOrigin? testerCause,
+  ) => CapturedCall(
     id: id,
     method: method,
     uri: uri,
@@ -258,7 +273,10 @@ class CapturedCall {
 
   /// A network error, a 4xx/5xx response, or a response whose body says it
   /// failed.
-  bool get failed => error != null || (statusCode != null && statusCode! >= 400) || (verdict?.outcome.failed ?? false);
+  bool get failed =>
+      error != null ||
+      (statusCode != null && statusCode! >= 400) ||
+      (verdict?.outcome.failed ?? false);
 
   /// Which side most likely caused the call to fail; null when it did not
   /// fail. In order:
@@ -307,7 +325,10 @@ class CapturedCall {
   /// the status code would mislead.
   bool get overruled {
     final code = statusCode;
-    return code != null && code < 400 && verdict != null && verdict!.outcome != QaOutcome.success;
+    return code != null &&
+        code < 400 &&
+        verdict != null &&
+        verdict!.outcome != QaOutcome.success;
   }
 
   Map<String, Object?> toJson() => {
@@ -356,7 +377,9 @@ class CapturedCall {
             if (v is Map) CallVerdict.fromJson(_map(v)),
         ],
         // Saved by 0.1.x, which kept one verdict.
-        {'verdict': final Map<Object?, Object?> one} => [CallVerdict.fromJson(_map(one))],
+        {'verdict': final Map<Object?, Object?> one} => [
+          CallVerdict.fromJson(_map(one)),
+        ],
         _ => const [],
       },
       testerCause: QaIssueOrigin.values.asNameMap()[json['testerCause']],
@@ -426,7 +449,9 @@ class LayoutIssue {
   };
 
   factory LayoutIssue.fromJson(Map<String, Object?> json) => LayoutIssue(
-    kind: LayoutIssueKind.values.asNameMap()[json['kind']] ?? LayoutIssueKind.other,
+    kind:
+        LayoutIssueKind.values.asNameMap()[json['kind']] ??
+        LayoutIssueKind.other,
     message: json['message'] as String,
     location: json['location'] as String?,
     widget: json['widget'] as String?,
@@ -438,7 +463,12 @@ class LayoutIssue {
 /// An uncaught error (not a layout error) seen on a screen.
 @immutable
 class CapturedError {
-  const CapturedError({required this.message, required this.time, this.stack, this.count = 1});
+  const CapturedError({
+    required this.message,
+    required this.time,
+    this.stack,
+    this.count = 1,
+  });
 
   final String message;
 
@@ -447,10 +477,19 @@ class CapturedError {
   final DateTime time;
   final int count;
 
-  CapturedError copyWith({int? count}) =>
-      CapturedError(message: message, time: time, stack: stack, count: count ?? this.count);
+  CapturedError copyWith({int? count}) => CapturedError(
+    message: message,
+    time: time,
+    stack: stack,
+    count: count ?? this.count,
+  );
 
-  Map<String, Object?> toJson() => {'message': message, 'stack': stack, 'time': time.toIso8601String(), 'count': count};
+  Map<String, Object?> toJson() => {
+    'message': message,
+    'stack': stack,
+    'time': time.toIso8601String(),
+    'count': count,
+  };
 
   factory CapturedError.fromJson(Map<String, Object?> json) => CapturedError(
     message: json['message'] as String,
@@ -496,16 +535,17 @@ class CaptureEnvironment {
   /// Whether the device was in dark mode.
   final bool? darkMode;
 
-  static CaptureEnvironment current({bool redacted = true}) => CaptureEnvironment(
-    buildMode: kDebugMode
-        ? 'debug'
-        : kProfileMode
-        ? 'profile'
-        : 'release',
-    layoutChecks: kDebugMode,
-    networkCapture: !kIsWeb,
-    redacted: redacted,
-  );
+  static CaptureEnvironment current({bool redacted = true}) =>
+      CaptureEnvironment(
+        buildMode: kDebugMode
+            ? 'debug'
+            : kProfileMode
+            ? 'profile'
+            : 'release',
+        layoutChecks: kDebugMode,
+        networkCapture: !kIsWeb,
+        redacted: redacted,
+      );
 
   Map<String, Object?> toJson() => {
     'buildMode': buildMode,
@@ -517,16 +557,17 @@ class CaptureEnvironment {
     'darkMode': darkMode,
   };
 
-  factory CaptureEnvironment.fromJson(Map<String, Object?> json) => CaptureEnvironment(
-    buildMode: json['buildMode'] as String? ?? 'unknown',
-    layoutChecks: json['layoutChecks'] as bool? ?? false,
-    networkCapture: json['networkCapture'] as bool? ?? false,
-    // Older captures were always masked.
-    redacted: json['redacted'] as bool? ?? true,
-    screen: json['screen'] as String?,
-    locale: json['locale'] as String?,
-    darkMode: json['darkMode'] as bool?,
-  );
+  factory CaptureEnvironment.fromJson(Map<String, Object?> json) =>
+      CaptureEnvironment(
+        buildMode: json['buildMode'] as String? ?? 'unknown',
+        layoutChecks: json['layoutChecks'] as bool? ?? false,
+        networkCapture: json['networkCapture'] as bool? ?? false,
+        // Older captures were always masked.
+        redacted: json['redacted'] as bool? ?? true,
+        screen: json['screen'] as String?,
+        locale: json['locale'] as String?,
+        darkMode: json['darkMode'] as bool?,
+      );
 }
 
 /// One saved bug capture: a screen, what happened on it, and the tester's
@@ -612,14 +653,21 @@ class Capture {
     note: note,
     responsible: responsible,
     blocker: blocker,
-    calls: [for (final c in calls) c.id == callId ? c.withTesterCause(cause) : c],
+    calls: [
+      for (final c in calls) c.id == callId ? c.withTesterCause(cause) : c,
+    ],
     hiddenImageCalls: hiddenImageCalls,
     layoutIssues: layoutIssues,
     errors: errors,
     hasScreenshot: hasScreenshot,
   );
 
-  Capture copyWith({String? note, List<String>? responsible, bool? blocker, bool? hasScreenshot}) => Capture(
+  Capture copyWith({
+    String? note,
+    List<String>? responsible,
+    bool? blocker,
+    bool? hasScreenshot,
+  }) => Capture(
     id: id,
     createdAt: createdAt,
     route: route,
@@ -663,10 +711,17 @@ class Capture {
       _ => const [],
     }),
     blocker: json['blocker'] as bool? ?? false,
-    calls: [for (final c in _list(json['calls'])) CapturedCall.fromJson(_map(c))],
+    calls: [
+      for (final c in _list(json['calls'])) CapturedCall.fromJson(_map(c)),
+    ],
     hiddenImageCalls: json['hiddenImageCalls'] as int? ?? 0,
-    layoutIssues: [for (final i in _list(json['layoutIssues'])) LayoutIssue.fromJson(_map(i))],
-    errors: [for (final e in _list(json['errors'])) CapturedError.fromJson(_map(e))],
+    layoutIssues: [
+      for (final i in _list(json['layoutIssues']))
+        LayoutIssue.fromJson(_map(i)),
+    ],
+    errors: [
+      for (final e in _list(json['errors'])) CapturedError.fromJson(_map(e)),
+    ],
     hasScreenshot: json['hasScreenshot'] as bool? ?? false,
   );
 }
@@ -677,9 +732,12 @@ String? _filled(String? text) {
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
-Map<String, Object?> _map(Object? value) => value is Map ? value.cast<String, Object?>() : const <String, Object?>{};
+Map<String, Object?> _map(Object? value) =>
+    value is Map ? value.cast<String, Object?>() : const <String, Object?>{};
 
-List<Object?> _list(Object? value) => value is List ? value.cast<Object?>() : const <Object?>[];
+List<Object?> _list(Object? value) =>
+    value is List ? value.cast<Object?>() : const <Object?>[];
 
-Map<String, String> _stringMap(Object? value) =>
-    value is Map ? {for (final e in value.entries) '${e.key}': '${e.value}'} : const {};
+Map<String, String> _stringMap(Object? value) => value is Map
+    ? {for (final e in value.entries) '${e.key}': '${e.value}'}
+    : const {};
