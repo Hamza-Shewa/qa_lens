@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/semantic_id.dart';
 
 import '../domain/capture.dart';
 import '../network/redactor.dart';
@@ -48,6 +49,9 @@ class CaptureDetailPage extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        leading: ModalRoute.of(context)?.impliesAppBarDismissal ?? false
+            ? const BackButton().asLeading('qa_lens.capture_detail.back')
+            : null,
         title: Text(strings.capture),
         actions: [
           if (onEdit != null)
@@ -55,12 +59,12 @@ class CaptureDetailPage extends StatelessWidget {
               tooltip: strings.editCapture,
               onPressed: onEdit,
               icon: const Icon(Icons.edit_outlined),
-            ),
+            ).withId('qa_lens.capture_detail.edit'),
           IconButton(
             tooltip: strings.deleteCapture,
             onPressed: () => Navigator.pop(context, true),
             icon: const Icon(Icons.delete_outline),
-          ),
+          ).withId('qa_lens.capture_detail.delete'),
         ],
       ),
       body: ListView(
@@ -147,6 +151,7 @@ class CaptureDetailPage extends StatelessWidget {
             )
           else
             _Section(
+              semanticId: 'qa_lens.capture_detail.calls',
               title: '${strings.httpCallsTitle} · ${capture.calls.length}',
               initiallyExpanded: failed > 0 || dups > 0,
               chips: [
@@ -158,6 +163,7 @@ class CaptureDetailPage extends StatelessWidget {
                 for (final (i, call) in capture.calls.indexed) ...[
                   if (i > 0) const Divider(indent: 16, endIndent: 16),
                   CallTile(
+                    index: i,
                     call: call,
                     redacted: capture.environment.redacted,
                     onSetCause: switch (onSetCause) {
@@ -175,6 +181,7 @@ class CaptureDetailPage extends StatelessWidget {
             ),
           if (capture.layoutIssues.isNotEmpty)
             _Section(
+              semanticId: 'qa_lens.capture_detail.layout_issues',
               title: '${strings.layoutIssues} · ${capture.layoutIssues.length}',
               initiallyExpanded: true,
               children: [
@@ -184,10 +191,12 @@ class CaptureDetailPage extends StatelessWidget {
             ),
           if (capture.errors.isNotEmpty)
             _Section(
+              semanticId: 'qa_lens.capture_detail.errors',
               title: '${strings.errors} · ${capture.errors.length}',
               initiallyExpanded: true,
               children: [
-                for (final error in capture.errors) _ErrorTile(error: error),
+                for (final (i, error) in capture.errors.indexed)
+                  _ErrorTile(index: i, error: error),
               ],
             ),
           Padding(
@@ -200,7 +209,7 @@ class CaptureDetailPage extends StatelessWidget {
               onPressed: () => Navigator.pop(context, true),
               icon: const Icon(Icons.delete_outline),
               label: Text(strings.deleteCapture),
-            ),
+            ).withId('qa_lens.capture_detail.delete_bottom'),
           ),
         ],
       ),
@@ -266,6 +275,7 @@ class _Screenshot extends StatelessWidget {
         );
         if (png == null) return ExcludeSemantics(child: box);
         return Semantics(
+          identifier: 'qa_lens.capture_detail.screenshot',
           button: true,
           label: QaStrings.of(context).screenshot,
           child: GestureDetector(
@@ -299,7 +309,7 @@ class _FullScreenshot extends StatelessWidget {
           tooltip: QaStrings.of(context).close,
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.close),
-        ),
+        ).asLeading('qa_lens.screenshot.close'),
       ),
       body: InteractiveViewer(
         maxScale: 5,
@@ -312,12 +322,14 @@ class _FullScreenshot extends StatelessWidget {
 /// A titled section that collapses. Problems open it by default.
 class _Section extends StatefulWidget {
   const _Section({
+    required this.semanticId,
     required this.title,
     required this.children,
     this.chips = const [],
     this.initiallyExpanded = false,
   });
 
+  final String semanticId;
   final String title;
   final List<Widget> chips;
   final List<Widget> children;
@@ -339,6 +351,7 @@ class _SectionState extends State<_Section> {
       children: [
         const Divider(),
         Semantics(
+          identifier: widget.semanticId,
           button: true,
           expanded: _open,
           child: InkWell(
@@ -386,7 +399,10 @@ class _SectionState extends State<_Section> {
             ),
           ),
         ),
-        if (_open) ...widget.children,
+        // Nodes of their own, so that a screen reader reads the title first.
+        if (_open)
+          for (final child in widget.children)
+            Semantics(container: true, child: child),
       ],
     );
   }
@@ -396,11 +412,14 @@ class _SectionState extends State<_Section> {
 class CallTile extends StatefulWidget {
   const CallTile({
     super.key,
+    required this.index,
     required this.call,
     required this.redacted,
     this.onSetCause,
   });
 
+  /// The place in the list, 0 for the first. It ends the semantic IDs.
+  final int index;
   final CapturedCall call;
 
   /// Saves the cause the tester picked, null to hand it back to the rules;
@@ -446,106 +465,110 @@ class _CallTileState extends State<CallTile> {
       children: [
         Material(
           color: _open ? tint.withValues(alpha: 0.6) : const Color(0x00000000),
-          child: InkWell(
-            onTap: _toggle,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: 16,
-                  end: 4,
-                  top: 8,
-                  bottom: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              _StatusChip(call: call, label: status),
-                              const SizedBox(width: 8),
-                              Text(
-                                call.method,
-                                style: mono.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const Spacer(),
-                              if (call.duration case final d?)
-                                // Left to right, or an Arabic screen shows `ms 312`.
-                                Text(
-                                  strings.durationText(d),
-                                  textDirection: TextDirection.ltr,
-                                  style: text.labelSmall,
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              path.isEmpty ? '/' : path,
-                              maxLines: _open ? null : 1,
-                              overflow: _open ? null : TextOverflow.ellipsis,
-                              textAlign: screenStart,
-                              style: mono.copyWith(
-                                fontSize: 13,
-                                height: 20 / 13,
-                              ),
-                            ),
-                          ),
-                          if (call.issue != null ||
-                              call.verdicts.isNotEmpty ||
-                              call.possibleDuplicate) ...[
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
+          child: Semantics(
+            identifier: 'qa_lens.call.row_${widget.index}',
+            expanded: _open,
+            child: InkWell(
+              onTap: _toggle,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 16,
+                    end: 4,
+                    top: 8,
+                    bottom: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
                               children: [
-                                if (call.issue != null) IssueChip(call: call),
-                                for (final verdict in call.verdicts)
-                                  WatcherChip(verdict: verdict),
-                                if (call.possibleDuplicate)
-                                  QaChip.duplicate(
-                                    context,
-                                    strings.possibleDuplicateRun(
-                                      call.duplicateRun,
-                                    ),
+                                _StatusChip(call: call, label: status),
+                                const SizedBox(width: 8),
+                                Text(
+                                  call.method,
+                                  style: mono.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (call.duration case final d?)
+                                  // Left to right, or an Arabic screen shows `ms 312`.
+                                  Text(
+                                    strings.durationText(d),
+                                    textDirection: TextDirection.ltr,
+                                    style: text.labelSmall,
                                   ),
                               ],
                             ),
-                          ],
-                          // The backend's own words about anything but success.
-                          for (final verdict in call.verdicts)
-                            if (verdict.message case final message?
-                                when verdict.outcome != QaOutcome.success) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                message,
-                                textDirection: textDirectionOf(message),
-                                textAlign: screenStart,
-                                maxLines: _open ? null : 2,
+                            const SizedBox(height: 4),
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Text(
+                                path.isEmpty ? '/' : path,
+                                maxLines: _open ? null : 1,
                                 overflow: _open ? null : TextOverflow.ellipsis,
-                                style: text.bodySmall!.copyWith(
-                                  color: colors
-                                      .status(
-                                        WatcherChip.toneOf(verdict.outcome),
-                                      )
-                                      .text,
+                                textAlign: screenStart,
+                                style: mono.copyWith(
+                                  fontSize: 13,
+                                  height: 20 / 13,
                                 ),
                               ),
+                            ),
+                            if (call.issue != null ||
+                                call.verdicts.isNotEmpty ||
+                                call.possibleDuplicate) ...[
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  if (call.issue != null) IssueChip(call: call),
+                                  for (final verdict in call.verdicts)
+                                    WatcherChip(verdict: verdict),
+                                  if (call.possibleDuplicate)
+                                    QaChip.duplicate(
+                                      context,
+                                      strings.possibleDuplicateRun(
+                                        call.duplicateRun,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
-                        ],
+                            // The backend's own words about anything but success.
+                            for (final verdict in call.verdicts)
+                              if (verdict.message case final message?
+                                  when verdict.outcome !=
+                                      QaOutcome.success) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  message,
+                                  textDirection: textDirectionOf(message),
+                                  textAlign: screenStart,
+                                  maxLines: _open ? null : 2,
+                                  overflow: _open
+                                      ? null
+                                      : TextOverflow.ellipsis,
+                                  style: text.bodySmall!.copyWith(
+                                    color: colors
+                                        .status(
+                                          WatcherChip.toneOf(verdict.outcome),
+                                        )
+                                        .text,
+                                  ),
+                                ),
+                              ],
+                          ],
+                        ),
                       ),
-                    ),
-                    Semantics(
-                      expanded: _open,
-                      child: IconButton(
+                      IconButton(
                         tooltip: strings.showFullRequest,
                         onPressed: _toggle,
                         icon: ExcludeSemantics(
@@ -553,20 +576,24 @@ class _CallTileState extends State<CallTile> {
                             _open ? Icons.expand_less : Icons.expand_more,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ).withId('qa_lens.call.toggle_${widget.index}'),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
         if (_open)
-          _RequestPanel(
-            call: call,
-            redacted: widget.redacted,
-            onHide: _toggle,
-            onSetCause: widget.onSetCause,
+          Semantics(
+            container: true,
+            child: _RequestPanel(
+              index: widget.index,
+              call: call,
+              redacted: widget.redacted,
+              onHide: _toggle,
+              onSetCause: widget.onSetCause,
+            ),
           ),
       ],
     );
@@ -609,13 +636,13 @@ Future<({QaIssueOrigin? cause})?> _pickCause(
               selected: call.issue == origin,
               trailing: call.issue == origin ? const Icon(Icons.check) : null,
               onTap: () => Navigator.pop(context, (cause: origin)),
-            ),
+            ).withId('qa_lens.change_cause.${origin.name}'),
           if (call.causeSetByTester)
             ListTile(
               leading: const Icon(Icons.rule),
               title: Text(strings.causeFromRules),
               onTap: () => Navigator.pop(context, (cause: null)),
-            ),
+            ).withId('qa_lens.change_cause.from_rules'),
           const SizedBox(height: 8),
         ],
       ),
@@ -651,12 +678,14 @@ class _StatusChip extends StatelessWidget {
 /// Everything about one call (MASTER §5.4, "Expanded request").
 class _RequestPanel extends StatelessWidget {
   const _RequestPanel({
+    required this.index,
     required this.call,
     required this.redacted,
     required this.onHide,
     this.onSetCause,
   });
 
+  final int index;
   final CapturedCall call;
   final bool redacted;
   final VoidCallback onHide;
@@ -729,6 +758,7 @@ class _RequestPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _CodeBlock(
+            id: 'url_$index',
             label: strings.url,
             copyText: '${call.method} ${call.uri}',
             lines: [_Line('${call.method} ${call.uri}')],
@@ -751,7 +781,7 @@ class _RequestPanel extends StatelessWidget {
                 },
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: Text(strings.changeCause),
-              ),
+              ).withId('qa_lens.call.change_cause_$index'),
             ),
           for (final verdict in call.verdicts) ...[
             fact(
@@ -773,6 +803,7 @@ class _RequestPanel extends StatelessWidget {
             none(strings.noneFor(strings.requestHeadersLabel))
           else
             _CodeBlock(
+              id: 'request_headers_$index',
               label: strings.requestHeaders(call.requestHeaders.length),
               lines: headerLines(call.requestHeaders),
             ),
@@ -780,6 +811,7 @@ class _RequestPanel extends StatelessWidget {
             none(strings.noQueryParameters)
           else
             _CodeBlock(
+              id: 'query_$index',
               label: strings.queryParameters(query.length),
               lines: [
                 for (final e in query.entries)
@@ -792,6 +824,7 @@ class _RequestPanel extends StatelessWidget {
             ),
           if (call.requestBody case final body? when body.isNotEmpty)
             _CodeBlock(
+              id: 'request_body_$index',
               label: _bodyLabel(
                 strings.requestBody,
                 body,
@@ -803,11 +836,13 @@ class _RequestPanel extends StatelessWidget {
             none(strings.noneFor(strings.requestBody)),
           if (call.responseHeaders.isNotEmpty)
             _CodeBlock(
+              id: 'response_headers_$index',
               label: strings.responseHeaders(call.responseHeaders.length),
               lines: headerLines(call.responseHeaders),
             ),
           if (call.responseBody case final body? when body.isNotEmpty)
             _CodeBlock(
+              id: 'response_body_$index',
               label: _bodyLabel(
                 strings.responseBody,
                 body,
@@ -846,7 +881,7 @@ class _RequestPanel extends StatelessWidget {
               onPressed: onHide,
               icon: const Icon(Icons.expand_less),
               label: Text(strings.hideRequest),
-            ),
+            ).withId('qa_lens.call.hide_$index'),
           ),
         ],
       ),
@@ -893,12 +928,15 @@ class _Line {
 /// wrapping (it scrolls sideways), cut at 20 lines until "Show all".
 class _CodeBlock extends StatefulWidget {
   const _CodeBlock({
+    required this.id,
     required this.label,
     required this.lines,
     this.copyText,
     this.wrap = false,
   });
 
+  /// Tells this block from the others on the screen, in semantic IDs.
+  final String id;
   final String label;
   final List<_Line> lines;
   final String? copyText;
@@ -991,7 +1029,7 @@ class _CodeBlockState extends State<_CodeBlock> {
                 tooltip: strings.copy(widget.label.split(' · ').first),
                 onPressed: _copy,
                 icon: const Icon(Icons.content_copy_outlined, size: 20),
-              ),
+              ).withId('qa_lens.call.copy_${widget.id}'),
             ],
           ),
         ),
@@ -1017,7 +1055,7 @@ class _CodeBlockState extends State<_CodeBlock> {
             child: TextButton(
               onPressed: () => setState(() => _all = true),
               child: Text(strings.showAllLines(widget.lines.length)),
-            ),
+            ).withId('qa_lens.call.show_all_${widget.id}'),
           ),
       ],
     );
@@ -1061,8 +1099,9 @@ class _LayoutIssueTile extends StatelessWidget {
 }
 
 class _ErrorTile extends StatelessWidget {
-  const _ErrorTile({required this.error});
+  const _ErrorTile({required this.index, required this.error});
 
+  final int index;
   final CapturedError error;
 
   @override
@@ -1093,7 +1132,7 @@ class _ErrorTile extends StatelessWidget {
                     Clipboard.setData(ClipboardData(text: error.stack ?? '')),
                 icon: const Icon(Icons.content_copy_outlined, size: 20),
                 label: Text(strings.copyStack),
-              ),
+              ).withId('qa_lens.capture_detail.copy_stack_$index'),
             ),
           ],
         ],

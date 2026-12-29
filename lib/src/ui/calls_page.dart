@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qa_lens/src/semantic_id.dart';
 
 import '../domain/capture.dart';
 import 'capture_detail_page.dart';
@@ -22,6 +23,9 @@ class CallsPage extends StatelessWidget {
     final strings = QaStrings.of(context);
     return Scaffold(
       appBar: AppBar(
+        leading: ModalRoute.of(context)?.impliesAppBarDismissal ?? false
+            ? const BackButton().asLeading('qa_lens.calls.back')
+            : null,
         title: Text('${strings.httpCallsTitle} · ${calls.length}'),
       ),
       body: ListView(
@@ -44,7 +48,7 @@ class CallsPage extends StatelessWidget {
             ),
           for (final (i, call) in calls.indexed) ...[
             if (i > 0) const Divider(indent: 16, endIndent: 16),
-            CallTile(call: call, redacted: redacted),
+            CallTile(index: i, call: call, redacted: redacted),
           ],
         ],
       ),

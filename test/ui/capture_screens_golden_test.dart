@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qa_lens/qa_lens.dart';
 import 'package:qa_lens/src/data/memory_capture_repository.dart';
 import 'package:qa_lens/src/services/route_resolver.dart';
+import 'package:qa_lens/src/ui/calls_page.dart';
 import 'package:qa_lens/src/ui/capture_detail_page.dart';
 import 'package:qa_lens/src/ui/captures_page.dart';
 import 'package:qa_lens/src/ui/l10n/qa_strings.dart';
@@ -127,7 +128,7 @@ Future<void> _showCall(WidgetTester tester, Locale locale, CapturedCall call) =>
       tester,
       locale,
       Scaffold(
-        body: SafeArea(child: CallTile(call: call, redacted: true)),
+        body: SafeArea(child: CallTile(index: 0, call: call, redacted: true)),
       ),
     );
 
@@ -191,6 +192,25 @@ void main() {
           _showDetail(tester, locale, _capture()),
       ScreenState.error: (tester, locale) =>
           _showDetail(tester, locale, _capture(calls: [_failed])),
+    },
+  );
+
+  Future<void> showCalls(
+    WidgetTester tester,
+    Locale locale,
+    List<CapturedCall> calls,
+  ) => _show(tester, locale, CallsPage(calls: calls, redacted: true));
+
+  testScreen(
+    CallsPage,
+    states: {
+      ScreenState.loading: (tester, locale) =>
+          showCalls(tester, locale, [_waiting]),
+      ScreenState.data: (tester, locale) =>
+          showCalls(tester, locale, [_answered, _call(4)]),
+      ScreenState.empty: (tester, locale) => showCalls(tester, locale, []),
+      ScreenState.error: (tester, locale) =>
+          showCalls(tester, locale, [_answered, _failed]),
     },
   );
 
