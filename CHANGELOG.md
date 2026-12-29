@@ -2,6 +2,8 @@
 
 - Fix: in a `Router` app the route shown was the router's URL, which go_router's `context.push` (and a plain `Navigator.push`) does not change: three screens in, a capture still named the first one. The full path of screens is now shown first (`/home/ads/ad`), an open dialog or sheet included, and the URL under it in the capture's details and both reports. Captures already saved show it too. `RouteInfo.display` is now always the path; `RouteInfo.location` still holds the URL.
 - Fix: the captures list and the PDF contents cut the end off a long route, which is the screen itself. They now wrap it.
+- The controls of the captures list, of a capture and of its calls have semantic IDs (`qa_lens.captures.undo`, `qa_lens.call.row_0`), so that an automated test can find them in any language. IDs in a list end with the place in it, 0 for the first.
+- A screen reader now reads the title of a section before what is in it, and an open call after its own row.
 
 ## 0.6.0
 
